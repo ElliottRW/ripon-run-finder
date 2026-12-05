@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="preload" href="data/graph.json?v=3" as="fetch" crossorigin>
 </head>
 <body>
@@ -29,8 +29,9 @@
   <ol>
     <li><b>The map.</b> It knows every street, lane and path within about 9.5 km of the Jack Laugher Leisure Centre, taken from OpenStreetMap in December 2026. That includes street lighting, speed limits, pavements, traffic lights and zebra crossings, stiles and gates, public footpaths and bridleways, and waymarked walks such as the Ripon Rowel. It leaves out private land, farm tracks with no public access and the paid-entry Fountains Abbey grounds.</li>
     <li><b>Ready-made runs first.</b> About 600 loops from the leisure centre are planned in advance. They cover every half kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
-    <li><b>New runs when needed.</b> If fewer than four ready-made runs fit, or you start somewhere else, or you press <i>Find different runs</i>, it plans new loops on the spot. It tries dozens of shapes in different directions: triangles, out-and-back loops and figure-of-eights. It adjusts each one until the distance is right, then keeps the best. The bar shows how many it has tried and roughly how long is left, usually 1 to 5 seconds.</li>
-    <li><b>Ranking.</b> Each run is scored on how well it matches your filters: lighting, road crossings, surface, and how much of the route is run twice. Near-identical runs are dropped so you see different options, and runs you've already looked at move to the back.</li>
+    <li><b>New runs when needed.</b> If fewer than four ready-made runs fit, or you start somewhere else, it plans new loops on the spot. It tries dozens of shapes in different directions: triangles, out-and-back loops and figure-of-eights. It adjusts each one until the distance is right, then keeps the best. The bar shows how many it has tried and roughly how long is left, usually 1 to 5 seconds.</li>
+    <li><b>Ranking.</b> Each run is scored on how well it matches your filters: lighting, road crossings, surface, and how much of the route is run twice. Near-identical runs are dropped, so the list holds different options.</li>
+    <li><b>Find different runs.</b> The runs you've already got stay in the list, numbered along the top of the result, and a tick marks each one you've looked at. New runs are added to the end, and the page jumps to the first new one. A new run must share less than 60% of its route with any run already in the list (measured on the shorter of the two), so it's never a repeat. If none can be found, you'll be told. Each set of filters keeps its own list until you reload the page.</li>
     <li><b>When nothing fits.</b> If no loop meets every filter, you'll get the closest ones, with a note saying exactly what each misses.</li>
   </ol>
 
@@ -179,6 +180,9 @@
         <div class="title"><h2 id="rTitle">Run 1</h2><p id="rSub" class="sub"></p></div>
         <button type="button" id="next" class="nav" aria-label="Next run">›</button>
       </div>
+      <div class="runlist" id="runList"></div>
+      <p class="runkey" id="runKey"></p>
+      <p class="moremsg" id="moreMsg" hidden>No more different runs fit these filters. Try another distance or direction, or relax a filter.</p>
       <div class="chips" id="chips"></div>
       <ul class="notes" id="notes"></ul>
       <div class="actions">
@@ -197,6 +201,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

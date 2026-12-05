@@ -1,6 +1,6 @@
 /* Background worker: loads the network and route library, answers queries, reports progress. */
 importScripts('engine.js');
-let E = null, LIB = [], shown = [], lastRanked = [];
+let E = null, LIB = [];
 
 async function fetchJSON(url, stage, share, base) {
   const res = await fetch(url);
@@ -46,6 +46,19 @@ function pack(r, P) {
   };
 }
 
+// Each set of filters keeps its own list for the session. "Find different runs" adds new runs to
+// the end of that list and never repeats one that's already in it.
+const sessions = new Map();
+let nextId = 1, cur = null;
+const DIFF = 0.6; // two runs are "the same" if 60% or more of the shorter one is shared with the other
+function share(a, b) { let i = 0; for (const x of b) if (a.has(x)) i++; return i / Math.min(a.size, b.size); }
+// best-scoring runs first, skipping any too like one already in the list or already picked
+function pickDifferent(cands, P, have) {
+  const out = [];
+  for (const r of E.rank(cands, P)) if (have.every(s => share(s, r.set) < DIFF) && out.every(o => share(o.set, r.set) < DIFF)) out.push(r);
+  return out;
+}
+
 function query(q) {
   const t0 = Date.now();
   const P = E.profile(q.opts);
@@ -57,40 +70,70 @@ function query(q) {
       return postMessage({ type: 'result', id: q.id, error: d > 8500 ? 'That start is outside the area this site covers (about 9 km around Ripon). Tap somewhere closer in.' : 'No street or path you can use with these filters within 600 m of that point. Tap nearer a road or path.' });
     }
   }
-  if (q.fresh) lastRanked.forEach(r => shown.push(r.set));
-  let found = [];
-  // 1. ready-made runs (leisure centre start only)
+  const key = JSON.stringify([q.opts, start]);
+  let ses = sessions.get(key);
+  if (ses && !q.fresh) { cur = ses; return send(q, ses, 0, false, t0); }
+
+  // candidates: ready-made runs that fit (leisure centre start only)
+  const lib = [];
   if (start === 0) {
     for (const r of LIB) {
       const st = E.evaluate(r.hs, P);
-      if (E.fits(r.hs, st, P, P.o.km)) found.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name });
+      if (E.fits(r.hs, st, P, P.o.km)) lib.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name, ok: true });
     }
   }
   postMessage({ type: 'progress', stage: 'Checking ready-made runs', frac: 1, eta: 0 });
-  // 2. not enough? generate new ones here and now
-  const unseen = found.filter(r => !shown.some(s => E.overlap(s, r.set) > 0.8)).length;
-  if (unseen < 4 || q.fresh) {
-    const o = Object.assign({}, q.opts);
-    const gen = E.generate(o, start, (done, total, ms) => {
-      postMessage({ type: 'progress', stage: 'Planning new runs', frac: done / total, eta: done ? ms / done * (total - done) : null });
-    }, 15000, q.fresh ? Math.random() * 30 : 0);
-    gen.forEach(r => { r.source = 'new'; r.ok = E.fits(r.hs, r.st, P, P.o.km); });
-    found = found.concat(gen.filter(r => r.ok));
-    // nothing meets every filter: offer the closest few, and say what they miss
-    if (!found.length) found = gen.slice(0, 5);
+
+  if (!ses) {
+    // first search with these filters
+    let found = lib;
+    if (lib.length < 4) {
+      const gen = plan(q, start, 0, 1, 1);
+      found = found.concat(gen.filter(r => r.ok));
+      if (!found.length) found = gen.slice(0, 5); // nothing meets every filter: the closest few
+    }
+    const list = pickDifferent(found, P, []).slice(0, 8);
+    ses = { list, closest: list.length > 0 && !list.some(r => r.ok) };
+    list.forEach(r => { r.id = nextId++; });
+    sessions.set(key, ses); cur = ses;
+    return send(q, ses, 0, false, t0);
   }
-  found.forEach(r => { if (r.ok === undefined) r.ok = true; });
-  let ranked = E.rank(found, P);
-  // routes already shown this session go to the back, so asking again gives something different
-  const old = r => shown.some(s => E.overlap(s, r.set) > 0.8) ? 1 : 0;
-  ranked = ranked.map((r, i) => [r, i]).sort((a, b) => (old(a[0]) - old(b[0])) || a[1] - b[1]).map(x => x[0]).slice(0, 8);
-  lastRanked = ranked;
-  postMessage({ type: 'result', id: q.id, ms: Date.now() - t0, routes: ranked.map(r => Object.assign(pack(r, P), { old: !!old(r), ok: r.ok, misses: r.ok ? [] : E.misses(r.hs, r.st, P, P.o.km) })) });
+
+  // "Find different runs": keep everything already listed, add up to 8 runs unlike any of them
+  cur = ses;
+  const avoid = ses.list.map(r => r.set), before = ses.list.length;
+  let fresh = pickDifferent(lib, P, avoid);
+  // each round turns the shapes to new compass bearings; stop once there are a few new runs
+  for (let round = 1; round <= 10 && fresh.length < 4 && Date.now() - t0 < 9000; round++) {
+    const gen = plan(q, start, (round * 37 + Math.random() * 20) % 60, round, 10).filter(r => r.ok || ses.closest);
+    fresh = pickDifferent(fresh.concat(gen), P, avoid);
+  }
+  fresh = fresh.slice(0, 8);
+  fresh.forEach(r => { r.id = nextId++; });
+  ses.list = ses.list.concat(fresh);
+  send(q, ses, before, fresh.length === 0, t0);
+}
+
+function plan(q, start, off, round, rounds) {
+  const P = E.profile(q.opts);
+  const gen = E.generate(Object.assign({}, q.opts), start, (done, total, ms) => {
+    postMessage({ type: 'progress', stage: rounds > 1 && round > 1 ? `Looking for more different runs (try ${round} of up to ${rounds})` : 'Planning new runs', frac: done / total, eta: done ? ms / done * (total - done) : null });
+  }, 15000, off);
+  gen.forEach(r => { r.source = 'new'; r.ok = E.fits(r.hs, r.st, P, P.o.km); r.set = r.set || E.edgeSet(r.hs); });
+  return gen;
+}
+
+function send(q, ses, firstNew, noneNew, t0) {
+  const P = E.profile(q.opts);
+  const routes = ses.list.map(r => {
+    if (!r.packed) r.packed = Object.assign(pack(r, P), { id: r.id, ok: r.ok !== false, misses: r.ok === false ? E.misses(r.hs, r.st, P, P.o.km) : [] });
+    return r.packed;
+  });
+  postMessage({ type: 'result', id: q.id, ms: Date.now() - t0, routes, firstNew, noneNew, fresh: !!q.fresh });
 }
 
 onmessage = ev => {
   const m = ev.data;
   if (m.type === 'init') init().catch(e => postMessage({ type: 'error', error: String(e) }));
   if (m.type === 'query') { try { query(m); } catch (e) { postMessage({ type: 'result', id: m.id, error: String(e && e.stack || e) }); } }
-  if (m.type === 'seen' && lastRanked[m.idx] && !shown.includes(lastRanked[m.idx].set)) shown.push(lastRanked[m.idx].set);
 };

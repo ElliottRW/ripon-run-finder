@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const form = $('filters'), go = $('go');
-  let ready = false, results = [], idx = 0, qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
+  let ready = false, results = [], idx = 0, seen = new Set(), qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
 
   // ---------- tabs: "Find a run" and "How it works"
   function showTab() {
@@ -47,7 +47,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=3');
+  const worker = new Worker('worker.js?v=8');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
@@ -60,8 +60,10 @@
     if (m.type === 'result' && m.id === qid) {
       busy(false); go.disabled = false;
       if (m.error) return showEmpty(m.error);
-      results = m.routes; idx = 0;
+      results = m.routes;
       if (!results.length) return showEmpty('No loop matched all of those filters. Try a different distance or direction, or relax the road crossings or surface.');
+      idx = m.fresh ? (m.noneNew ? Math.min(idx, results.length - 1) : m.firstNew) : 0;
+      $('moreMsg').hidden = !m.noneNew;
       $('empty').hidden = true; render();
       if (userAsked && window.matchMedia('(max-width: 860px)').matches) map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'start' });
       userAsked = false;
@@ -122,7 +124,8 @@
   const pct = (a, b) => Math.round(100 * a / b) + '%';
   function render() {
     const r = results[idx], o = opts();
-    worker.postMessage({ type: 'seen', idx });
+    runList();
+    seen.add(r.id);
     layer.clearLayers();
     const line = r.coords;
     L.polyline(line, { color: '#fff', weight: 9, opacity: 1 }).addTo(layer);
@@ -146,7 +149,7 @@
 
     $('card').hidden = false;
     $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : `Run ${idx + 1} of ${results.length}`;
-    $('rSub').textContent = (r.name ? `Run ${idx + 1} of ${results.length} · ` : '') + `${km(r.len)} · about ${fmtT(r.len)}` + (r.old ? ' · shown before' : '');
+    $('rSub').textContent = (r.name ? `Run ${idx + 1} of ${results.length} · ` : '') + `${km(r.len)} · about ${fmtT(r.len)}`;
     $('prev').disabled = idx === 0; $('next').disabled = idx === results.length - 1;
     const mid = r.cross.filter(c => !c.ends);
     const noLights = mid.filter(c => c.kind === 'unc' || c.kind === 'fast').length;
@@ -182,6 +185,18 @@
     return `Crosses ${c.road} with no lights${at}.`;
   }
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  // numbered list of every run for these filters; a tick marks ones already looked at
+  function runList() {
+    $('runList').innerHTML = results.map((r, i) => {
+      const was = seen.has(r.id) && i !== idx;
+      return `<button type="button" class="rpill${i === idx ? ' cur' : ''}${was ? ' seen' : ''}" data-i="${i}" aria-label="Run ${i + 1}, ${km(r.len)}${was ? ', looked at' : ''}"${i === idx ? ' aria-current="true"' : ''}>${was ? '✓ ' : ''}${i + 1}</button>`;
+    }).join('');
+    const box = $('runList'), cur = box.querySelector('.cur');
+    if (cur) box.scrollTop += cur.getBoundingClientRect().top - box.getBoundingClientRect().top - 40; // keep the current run in view
+    const nSeen = results.filter((r, i) => seen.has(r.id) && i !== idx).length;
+    $('runKey').textContent = nSeen ? `✓ = looked at already (${nSeen}). Find different runs adds new ones to the end.` : 'Find different runs adds new ones to the end of this list.';
+  }
+  $('runList').addEventListener('click', e => { const b = e.target.closest('.rpill'); if (b) { idx = +b.dataset.i; $('moreMsg').hidden = true; render(); } });
   $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
   $('next').onclick = () => { if (idx < results.length - 1) { idx++; render(); } };
   $('gpx').onclick = () => {
