@@ -47,7 +47,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=9');
+  const worker = new Worker('worker.js?v=11');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
@@ -66,7 +66,9 @@
       busy(false); go.disabled = false;
       if (m.error) return showEmpty(m.error);
       results = m.routes; sid = m.sid; filling = !m.done;
-      if (!results.length) return showEmpty('No loop matched all of those filters. Try a different distance or direction, or relax the road crossings or surface.');
+      if (!results.length) return showEmpty(opts().night
+        ? "No after-dark loop that long. At night runs keep to lit streets with pavements, and around Ripon those make loops of up to about 9.5 km (about 7 km with as few crossings as possible). Try a shorter distance, or run a shorter loop twice."
+        : 'No loop matched all of those filters. Try a different distance or direction, or relax the road crossings or surface.');
       idx = 0;
       $('empty').hidden = true; render();
       if (userAsked && window.matchMedia('(max-width: 860px)').matches) map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -7,6 +7,24 @@
     "note": "Where the run club meets (mean start of 11 club GPS runs, spread 23 m). The access road joins Dallamires Lane at gate_node."
   },
   "avoid_streets": [],
+  "no_pavement": [
+    {
+      "about": "Boroughbridge Road (B6265) from the Ripon Racecourse entrance east towards Boroughbridge: no pavement and 60 mph traffic. Local knowledge: dangerous, so never run along it. Crossing it is still allowed.",
+      "ref": "B6265",
+      "lon_from": -1.4994,
+      "lon_to": -1.41,
+      "min_mph": 50
+    }
+  ],
+  "run_ok": [
+    {
+      "about": "Studley Road (B6265) from the end of the 30 mph limit to where the Ripon Sanctuary Way footpath leaves it towards Studley Roger and the deer park (about 205 m). 60 mph and no pavement recorded, but local knowledge says it is fine to run in daylight to reach the footpath.",
+      "ref": "B6265",
+      "lon_from": -1.5419,
+      "lon_to": -1.5444,
+      "daylight_only": true
+    }
+  ],
   "modes": {
     "club": {
       "about": "Run club, after dark: lit streets, road pavements only (no footpaths), fewest crossing stops, 4.95-5.2 km at 6:00/km",

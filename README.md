@@ -43,6 +43,10 @@ node tools/build_library.js
 - `curated.js` updates `site/data/curated.json` from `curated/`.
 - `build_library.js` takes about 6 minutes and writes `site/data/library.json`.
 
+Outside town, routes never run along an A or B road (OSM trunk, primary or secondary) with no pavement recorded and a limit of 40 mph or more. After dark this applies to every class of road. Where no limit is recorded, it's taken as 30 mph if the same road is 30 mph at both ends of that stretch or it has street lights, and 60 mph otherwise (`fast_no_pavement`, `speed_guess` and `infer_speeds` in `tools/ripon_routes.py`).
+
+Roads known locally to have no pavement and fast traffic also go under `no_pavement` in `tools/preferences.json`. Each entry names a road `ref`, a longitude range and a minimum speed limit, and routes never run along that stretch. Crossing it is still allowed. At the moment the only entry is Boroughbridge Road (B6265) from the racecourse entrance east. The opposite list, `run_ok`, allows short stretches that local knowledge says are fine despite the data. At the moment it holds about 200 m of Studley Road (B6265) past the 30 mph limit, daylight only, to reach the Ripon Sanctuary Way footpath.
+
 Any streets to leave out of every route go in `tools/avoid_streets.local.json` (`{"avoid_streets": ["Street name", ...]}`). That file is kept off GitHub; the published map data already has those streets removed.
 
 To refresh the OpenStreetMap data itself, run `python3 tools/ripon_routes.py refresh` (it writes to `osm/`), then rebuild as above. After changing anything under `site/`, bump the `?v=` numbers in `index.html` and `worker.js` so browsers fetch the new files.

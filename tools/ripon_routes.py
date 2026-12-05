@@ -26,6 +26,82 @@ _local = os.path.join(HERE, 'avoid_streets.local.json')
 if os.path.exists(_local):
     AVOID |= set(json.load(open(_local))['avoid_streets'])
 
+NO_PAVEMENT = PREFS.get('no_pavement', [])
+
+
+def no_pavement(t, mid):
+    """Roads known locally to have no pavement and fast traffic (see preferences.json): never run along them."""
+    for r in NO_PAVEMENT:
+        if (t.get('ref') == r.get('ref', '-') or t.get('name') == r.get('name', '-')) and r['lon_from'] <= mid[1] <= r['lon_to'] and (mph(t) or 60) >= r.get('min_mph', 0):
+            return True
+    return False
+
+
+RUN_OK = PREFS.get('run_ok', [])
+
+
+def run_ok(t, mid, night):
+    """Short stretches known locally to be fine to run despite the data (see preferences.json)."""
+    for r in RUN_OK:
+        lo, hi = sorted((r['lon_from'], r['lon_to']))
+        if t.get('ref') == r.get('ref', '-') and lo <= mid[1] <= hi and not (night and r.get('daylight_only')):
+            return True
+    return False
+
+
+def has_pavement(t):
+    """A pavement is recorded on at least one side (sidewalk=both/left/right/separate/yes, or the sidewalk:* forms)."""
+    if t.get('sidewalk') not in (None, 'no', 'none'):
+        return True
+    return any(t.get(k) in ('yes', 'separate') for k in ('sidewalk:both', 'sidewalk:left', 'sidewalk:right'))
+
+
+def speed_guess(t):
+    """Speed limit in mph. With none recorded: 30 if the same road is 30 mph or less at both ends of this
+    stretch (worked out by infer_speeds), otherwise the UK defaults, 30 where there are street lights and 60 elsewhere."""
+    s = mph(t)
+    if s is not None:
+        return s
+    if t.get('_mph'):
+        return t['_mph']
+    return 30 if t.get('lit') in ('yes', '24/7', 'automatic') else 60
+
+
+def infer_speeds(M):
+    """For road stretches with no speed limit recorded, look at the same road (same ref, or name) where it
+    continues from each end. A limit can only change at a sign, so a stretch with 30 mph on both sides is 30."""
+    if getattr(M, '_speeds_done', False):
+        return
+    ends = defaultdict(list)
+    for w in M.ways:
+        t = w['tags']
+        if t.get('highway') in ROADS and len(w['nodes']) > 1:
+            ends[w['nodes'][0]].append(w); ends[w['nodes'][-1]].append(w)
+    road = lambda t: t.get('ref') or t.get('name')
+    for w in M.ways:
+        t = w['tags']
+        if t.get('highway') not in ROADS or mph(t) is not None or not road(t) or len(w['nodes']) < 2:
+            continue
+        side = []
+        for n in (w['nodes'][0], w['nodes'][-1]):
+            sp = [mph(o['tags']) for o in ends[n] if o is not w and road(o['tags']) == road(t) and mph(o['tags']) is not None]
+            side.append(max(sp) if sp else None)
+        if side[0] is not None and side[1] is not None and max(side) <= 30:
+            t['_mph'] = max(side)
+    M._speeds_done = True
+
+
+def fast_no_pavement(t, built, night):
+    """Outside town, a road with no pavement and a limit of 40 mph or more is not safe to run along.
+    A and B roads (OSM trunk, primary, secondary) are always ruled out; after dark every class of road is."""
+    h = t['highway'].replace('_link', '')
+    if h not in ROADS or h in ('service', 'living_street', 'residential') or built or has_pavement(t):
+        return False
+    if h not in ('trunk', 'primary', 'secondary') and not night:
+        return False
+    return speed_guess(t) >= 40
+
+
 FOOT = {'footway', 'path', 'track', 'bridleway', 'cycleway', 'pedestrian', 'steps'}
 BUSY = {'primary', 'secondary', 'tertiary', 'trunk', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link'}
 ROADS = BUSY | {'unclassified', 'residential', 'living_street', 'service', 'motorway', 'motorway_link'}
@@ -128,6 +204,7 @@ class Network:
         self.M, self.mode = M, mode
         ll = M.ll
         self.adj = defaultdict(list); self.winfo = []; self.road_at = defaultdict(set)
+        infer_speeds(M)
         for w in M.ways:
             t = dict(w['tags'])
             if w['id'] in M.walk:
@@ -166,6 +243,8 @@ class Network:
         M = self.M; h = t['highway']
         if h in NEVER or t.get('area') == 'yes' or t.get('informal') == 'yes' or t.get('name') in AVOID:
             return None
+        if no_pavement(t, mid) or (fast_no_pavement(t, self.M.built.has(mid), self.mode == 'club') and not run_ok(t, mid, self.mode == 'club')):
+            return None
         fa, acc = t.get('foot'), t.get('access')
         if fa in ('no', 'customers', 'private') or (acc in ('private', 'no', 'customers', 'agricultural', 'forestry', 'delivery') and fa not in ('yes', 'designated', 'permissive')):
             return None
@@ -200,8 +279,8 @@ class Network:
             sw = t.get('sidewalk') not in (None, 'no', 'none')
             if built or sw:
                 return ('town road', 1.3)
-            s = mph(t)
-            return ('fast lane', 3.0) if (s is None or s >= 50) else ('lane', 1.6)
+            s = speed_guess(t)
+            return ('fast lane', 3.0) if s >= 50 else ('lane', 1.6)
         if h == 'service':
             if t.get('service') in ('driveway', 'parking_aisle', 'drive-through'):
                 return None
