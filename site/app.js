@@ -12,6 +12,7 @@
     return m ? { no: +m[1] } : c ? { code: c[1] } : null;
   }
   function showTab() {
+    if (location.hash.startsWith('#saved=')) { importSaved(location.hash); return; }
     const tab = location.hash === '#how' ? 'how' : location.hash === '#runs' ? 'runs' : 'find';
     $('howPanel').hidden = tab !== 'how'; $('runsPanel').hidden = tab !== 'runs'; $('find').hidden = tab !== 'find';
     for (const [id, t] of [['tabFind', 'find'], ['tabRuns', 'runs'], ['tabHow', 'how']]) { $(id).classList.toggle('on', tab === t); $(id).toggleAttribute('aria-current', tab === t); }
@@ -178,7 +179,7 @@
   };
 
   function render() {
-    retiredMode(false); retiredRun = null;
+    retiredMode(false); retiredRun = null; $('saveNote').hidden = true;
     const r = results[idx], o = opts();
     runList(true);
     seen.add(r.id);
@@ -276,23 +277,70 @@
     const seg = {}; r.dirs.forEach(d => { const nm = d.txt.replace(/^.* onto /, '').replace(/^Start on /, ''); if (!/^(footpath|track|lane|Leisure centre)$/.test(nm)) seg[nm] = (seg[nm] || 0) + d.len; });
     return Object.entries(seg).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0].replace(/, Fountains Abbey$/, '')).join(' and ');
   }
+  // Saved runs live in this browser on this phone only (there's no server to keep them). Save says so, shows the
+  // run's number (which works anywhere), asks the browser to keep the data, and the saved list can be backed up as a link.
+  function storeSaved(list) {
+    try { localStorage.setItem('rrf-saved', JSON.stringify(list)); return localStorage.getItem('rrf-saved') === JSON.stringify(list); } catch (e) { return false; }
+  }
+  let askedPersist = false;
+  function keepData() {
+    if (askedPersist || !navigator.storage || !navigator.storage.persist) return;
+    askedPersist = true; navigator.storage.persist().catch(() => {});
+  }
   $('saveBtn').onclick = () => {
     const r = results[idx]; if (!r) return;
-    const k = savedKey(r); let list = savedList();
-    if (list.some(x => x.k === k)) list = list.filter(x => x.k !== k);
+    const k = savedKey(r); let list = savedList(); const was = list.some(x => x.k === k);
+    if (was) list = list.filter(x => x.k !== k);
     else list.unshift({ k, no: r.no || 0, code: r.code, km: +(r.len / 1000).toFixed(1), name: r.name ? r.name.replace(/^\d+ /, '') : '', via: viaText(r), at: new Date().toISOString().slice(0, 10) });
-    try { localStorage.setItem('rrf-saved', JSON.stringify(list)); } catch (e) {}
+    const ok = storeSaved(list);
+    if (!was && ok) keepData();
+    const note = $('saveNote'); note.hidden = false; note.classList.toggle('w', !ok);
+    note.textContent = !ok ? "This browser won't let the site save anything (private browsing can do this). Use Share link to keep the run instead."
+      : was ? 'Removed from your saved runs.'
+      : (r.no ? `Saved in this browser on this phone. It's run No. ${r.no}: that number works anywhere, on any phone, for good.`
+              : "Saved in this browser on this phone. This run hasn't got a number, so use Share link to keep it anywhere else.");
     heading();
   };
-  $('linkBtn').onclick = async () => {
-    const r = results[idx]; if (!r) return;
-    const url = runLink(r), title = r.no ? `Ripon run No. ${r.no}` : 'Ripon run';
+  async function share(url, title, btn, label) {
     try {
       if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title, url }); return; }
-      await navigator.clipboard.writeText(url); $('linkBtn').textContent = 'Link copied';
+      await navigator.clipboard.writeText(url); btn.textContent = 'Link copied';
     } catch (e) { if (e && e.name === 'AbortError') return; window.prompt('Copy this link:', url); }
-    setTimeout(() => { $('linkBtn').textContent = 'Share link'; }, 2000);
+    setTimeout(() => { btn.textContent = label; }, 2000);
+  }
+  $('linkBtn').onclick = () => {
+    const r = results[idx]; if (!r) return;
+    share(runLink(r), r.no ? `Ripon run No. ${r.no}` : 'Ripon run', $('linkBtn'), 'Share link');
   };
+  // one link holding every saved run: numbers as they are, other runs as their codes
+  $('backupBtn').onclick = () => {
+    const list = savedList(); if (!list.length) return;
+    const url = location.origin + location.pathname + '#saved=' + list.map(x => x.no ? String(x.no) : encodeURIComponent(x.code)).join(',');
+    share(url, 'My saved Ripon runs', $('backupBtn'), 'Copy my saved runs');
+  };
+  // opening a #saved= link adds its runs to this browser's saved list
+  async function importSaved(h) {
+    const items = h.slice('#saved='.length).split(',').map(x => { try { return decodeURIComponent(x); } catch (e) { return ''; } }).filter(Boolean);
+    let list = savedList(), added = 0;
+    if (!CAT) { try { CAT = (await (await fetch('data/catalogue.json?v=2')).json()).runs; } catch (e) {} }
+    const today = new Date().toISOString().slice(0, 10);
+    for (const it of items) {
+      let x;
+      if (/^\d+$/.test(it)) {
+        const c = CAT && CAT.find(r => r.no === +it);
+        x = { k: 'n' + it, no: +it, code: c ? c.code : '', km: c ? +c.km.toFixed(1) : 0, name: c && c.name ? c.name.replace(/^\d+ /, '') : '', via: c ? c.via.map(v => v.replace(/, Fountains Abbey$/, '')).join(' and ') : '', at: today };
+      } else if (/^[?-~]+\.\d+$/.test(it)) {
+        x = { k: 'c' + it, no: 0, code: it, km: +(+it.split('.').pop() / 1000).toFixed(1), name: '', via: '', at: today };
+      } else continue;
+      if (!list.some(y => y.k === x.k)) { list.push(x); added++; }
+    }
+    const ok = storeSaved(list); if (ok && added) keepData();
+    history.replaceState(null, '', location.pathname + location.search + '#runs');
+    showTab();
+    const n = $('savedMsg'); n.hidden = false; n.classList.toggle('w', !ok);
+    n.textContent = !ok ? "This browser won't let the site save anything (private browsing can do this), so the runs from that link couldn't be added."
+      : added ? `Added ${added} run${added > 1 ? 's' : ''} from the link to your saved runs.` : 'Those runs were already in your saved list.';
+  }
 
   // ---------- All runs: the numbered run index, plus runs saved on this phone
   let CAT = null;
@@ -306,7 +354,7 @@
   }
   function renderSaved() {
     const list = savedList();
-    $('savedWrap').hidden = !list.length;
+    $('savedWrap').hidden = !list.length && $('savedMsg').hidden;
     $('savedList').innerHTML = list.map(x => `<li><a href="${x.no ? '#run=' + x.no : '#r=' + encodeURIComponent(x.code)}" class="idxrow"><b>${x.no ? 'No. ' + x.no : 'Saved run'}</b><span>${x.km} km${x.name ? ' · ' + esc(x.name) : ''}${x.via ? ' · ' + esc(x.via) : ''}</span><small>saved ${x.at}</small></a><button type="button" class="unsave" data-k="${esc(x.k)}" aria-label="Remove from saved">✕</button></li>`).join('');
   }
   $('savedList').addEventListener('click', e => {

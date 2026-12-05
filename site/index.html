@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -72,7 +72,7 @@
   <ul>
     <li>Every run in the ready-made set has a number, shown under its title (for example <i>No. 57</i>). The <i>All runs</i> tab lists them all, and <i>Go to No.</i> opens one. A run keeps its number for good: when the map data or the planner is updated, new runs get new numbers and old ones are never renumbered or reused.</li>
     <li><i>Share link</i> gives a link straight to the run. Runs planned on the spot that aren't in the index still get a link: it holds the run's turning points, so it keeps working after updates too.</li>
-    <li><i>Save</i> keeps a run in the list at the top of <i>All runs</i>, on this phone only.</li>
+    <li><i>Save</i> keeps a run in the list at the top of <i>All runs</i>. That list lives in this browser on this phone only: private or incognito tabs forget it when closed, and iPhone Safari may clear it if you don't open the site for a week. <i>Copy my saved runs</i> makes a single link that brings the whole list back anywhere, and a run's number always works.</li>
     <li>If a road a run used is later ruled out for safety, the run is retired. Its number and link still open it: it's shown as it was, with the ruled-out stretch in red and the reason. It can't be followed or downloaded, and <i>Find a similar run</i> looks for one of the same length, heading the same way.</li>
   </ul>
 
@@ -91,7 +91,12 @@
   <p class="sub">Every ready-made and hand-checked run has a permanent number. A run keeps its number for good, even when the map data or the route planner changes, so you can always come back to it. Tap a run to open it on the map.</p>
   <section id="savedWrap" hidden>
     <h3>Saved on this phone</h3>
+    <p id="savedMsg" class="savemsg" hidden></p>
     <ul id="savedList" class="idxlist"></ul>
+    <div class="savedfoot">
+      <button type="button" id="backupBtn" class="btn">Copy my saved runs</button>
+      <p class="hint">These are kept in this browser on this phone only. Private or incognito tabs forget them when closed. iPhone Safari may also clear them if you don't open the site for a week; adding it to your Home Screen (Share, then <i>Add to Home Screen</i>) helps keep them. To be safe, <i>Copy my saved runs</i> makes one link that brings the whole list back on any phone or browser. Bookmark it or send it to yourself. A run's number, like <i>No. 57</i>, always works anywhere.</p>
+    </div>
   </section>
   <form id="idxFilters" class="idxf" autocomplete="off">
     <label>Distance
@@ -234,6 +239,7 @@
         <button type="button" id="linkBtn" class="btn">Share link</button>
         <button type="button" id="similarBtn" class="btn primary" hidden>Find a similar run</button>
       </div>
+      <p id="saveNote" class="savemsg" hidden></p>
       <details class="dirs" id="dirsBox"><summary>Turn by turn</summary><ol id="dirs"></ol></details>
     </div>
     <p id="empty" class="emptymsg" hidden></p>
@@ -245,6 +251,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
