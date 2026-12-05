@@ -1,5 +1,5 @@
 /* Background worker: loads the network and route library, answers queries, reports progress. */
-importScripts('engine.js?v=2');
+importScripts('engine.js?v=3');
 let E = null, LIB = [];
 
 async function fetchJSON(url, stage, share, base) {
@@ -18,7 +18,7 @@ async function fetchJSON(url, stage, share, base) {
 
 async function init() {
   const t0 = Date.now();
-  const G = await fetchJSON('data/graph.json?v=4', 'Loading the street map', 0.8, 0);
+  const G = await fetchJSON('data/graph.json?v=5', 'Loading the street map', 0.8, 0);
   E = RiponEngine.Engine(G);
   const L = await fetchJSON('data/library.json?v=4', 'Loading ready-made runs', 0.2, 0.8);
   const dec = d => { const n = [d[0]]; for (let i = 1; i < d.length; i++) n.push(n[i - 1] + d[i]); return n; };

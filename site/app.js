@@ -47,7 +47,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=12');
+  const worker = new Worker('worker.js?v=13');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
@@ -144,7 +144,7 @@
         L.marker(ll, { icon: L.divIcon({ className: 'kmicon', html: String(k) }), keyboard: false, interactive: false }).addTo(layer); k++; i--;
       }
     }
-    const xi = { sig: '🚦', zeb: '', unc: '!', fast: '!' };
+    const xi = { sig: '🚦', zeb: '', mark: '', unc: '!', fast: '!' };
     r.cross.filter(c => !c.ends || c.kind === 'fast').forEach(c => {
       L.marker(c.ll, { icon: L.divIcon({ className: 'xicon ' + c.kind, html: xi[c.kind] }), title: crossText(c) }).bindPopup(crossText(c)).addTo(layer);
     });
@@ -162,7 +162,7 @@
     if (o.night) chips.push([`Lighting recorded ${pct(r.tagged, r.len)}`, '']);
     const nl = mid.filter(c => c.kind === 'sig').length;
     chips.push([nl === 1 ? '1 set of lights' : `${nl} sets of lights`, '']);
-    chips.push([noLights ? `${noLights} crossing${noLights > 1 ? 's' : ''} without lights` : 'No crossings without lights', noLights ? 'bad' : 'good']);
+    chips.push([noLights ? `${noLights} crossing${noLights > 1 ? 's' : ''} with no crossing point` : 'Every crossing has a crossing point', noLights ? 'bad' : 'good']);
     if (r.stiles) chips.push([`${r.stiles} stile${r.stiles > 1 ? 's' : ''}`, 'bad']);
     if (!o.night && r.green > 0.2 * r.len) chips.push([`Woods, parks or water ${pct(r.green, r.len)}`, 'good']);
     $('chips').innerHTML = chips.map(([t, c]) => `<span class="chip ${c}">${t}</span>`).join('');
@@ -184,9 +184,10 @@
   function crossText(c) {
     const at = ` at ${km(c.at)}`;
     if (c.kind === 'sig') return `Traffic-light crossing on ${c.road}${at}.`;
-    if (c.kind === 'zeb') return `Zebra or marked crossing on ${c.road}${at}.`;
-    if (c.kind === 'fast') return `Crosses ${c.road} with no lights where traffic is fast${at}. Take care.`;
-    return `Crosses ${c.road} with no lights${at}.`;
+    if (c.kind === 'zeb') return `Zebra crossing on ${c.road}${at}.`;
+    if (c.kind === 'mark') return `Marked crossing point on ${c.road}${at}. No zebra or lights, so wait for a gap.`;
+    if (c.kind === 'fast') return `Crosses ${c.road} with no crossing point where traffic is fast${at}. Take care.`;
+    return `Crosses ${c.road} with no crossing point${at}.`;
   }
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   // numbered list of every run for these filters; a tick marks ones already looked at

@@ -16,9 +16,9 @@
     road: { 'pavement': 1, 'trail': 1, 'town path': 1, 'path?': 1.8, 'main road': 1.6, 'town road': 1.2, 'fast lane': 2.5, 'lane': 1.4, 'service': 1.1, 'quiet road': 1, 'quiet lane': 1.1, 'residential': 1 }
   };
   const CROSS = { // metres-equivalent penalty: lights, zebra/marked, no lights, no lights on a fast road
-    min: { sig: 250, zeb: 150, unc: 900, fast: 1600, mouth: 350 },
-    med: { sig: 70, zeb: 35, unc: 220, fast: 700, mouth: 90 },
-    any: { sig: 0, zeb: 0, unc: 15, fast: 250, mouth: 0 }
+    min: { sig: 250, zeb: 150, mark: 150, unc: 900, fast: 1600, mouth: 350 },
+    med: { sig: 70, zeb: 35, mark: 35, unc: 220, fast: 700, mouth: 90 },
+    any: { sig: 0, zeb: 0, mark: 0, unc: 15, fast: 250, mouth: 0 }
   };
   const DIRS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 
@@ -53,8 +53,10 @@
     for (let e = 0; e < E; e++) { adjH[fill[eA[e]]++] = 2 * e; adjH[fill[eB[e]]++] = 2 * e + 1; }
     const hTo = h => (h & 1) ? eA[h >> 1] : eB[h >> 1];
     const hFrom = h => (h & 1) ? eB[h >> 1] : eA[h >> 1];
-    const nodeKind = new Uint8Array(N); // 1 lights, 2 zebra/marked
+    const nodeKind = new Uint8Array(N); // 1 lights, 2 zebra, 3 marked crossing point (no lights or zebra)
     G.sig.forEach(i => nodeKind[i] = 1); G.zebra.forEach(i => { if (!nodeKind[i]) nodeKind[i] = 2; });
+    (G.marked || []).forEach(i => { if (!nodeKind[i]) nodeKind[i] = 3; });
+    const KIND = [null, 'sig', 'zeb', 'mark'];
     const barrier = new Uint8Array(N); // 1 stile, 2 gate
     G.stile.forEach(i => barrier[i] = 1); G.gate.forEach(i => { if (!barrier[i]) barrier[i] = 2; });
     const busyAt = new Map();
@@ -94,7 +96,7 @@
         if (rid === r1 || rid === r2) continue;
         if (seen) { if (seen.includes(rid)) continue; seen.push(rid); } else seen = [rid];
         // a main road that only ends here is a side-road mouth: you may or may not cross it
-        const k = nodeKind[n] === 1 ? 'sig' : nodeKind[n] === 2 ? 'zeb' : dg < 2 ? 'mouth' : fast ? 'fast' : 'unc';
+        const k = nodeKind[n] ? KIND[nodeKind[n]] : dg < 2 ? 'mouth' : fast ? 'fast' : 'unc';
         pen += P ? P.cross[k] : 0;
         if (list) list.push({ n, kind: k, road: G.names[rid] || 'a main road' });
       }
@@ -109,18 +111,18 @@
     const armsAt = new Map();
     (G.arms || []).forEach(r => { const l = []; for (let k = 1; k < r.length; k += 3) l.push({ rid: r[k], fast: r[k + 1], b: r[k + 2] }); armsAt.set(r[0], l); });
     const CG = 0.001, ctrlGrid = new Map();
-    for (const n of G.sig.concat(G.zebra)) { const k = Math.floor(lat[n] / CG) + ',' + Math.floor(lon[n] / CG); if (!ctrlGrid.has(k)) ctrlGrid.set(k, []); ctrlGrid.get(k).push(n); }
+    for (const n of G.sig.concat(G.zebra, G.marked || [])) { const k = Math.floor(lat[n] / CG) + ',' + Math.floor(lon[n] / CG); if (!ctrlGrid.has(k)) ctrlGrid.set(k, []); ctrlGrid.get(k).push(n); }
     function crossingKind(n, rid, fast) {
-      if (nodeKind[n]) return nodeKind[n] === 1 ? 'sig' : 'zeb';
-      // lights or a zebra on the same road within 40 m of the junction count as crossing there
+      if (nodeKind[n]) return KIND[nodeKind[n]];
+      // lights, a zebra or a marked crossing on the same road within 40 m of the junction count as crossing there (the nearest one)
       let best = 0, bd = 40; const gy = Math.floor(lat[n] / CG), gx = Math.floor(lon[n] / CG);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const m of ctrlGrid.get((gy + dy) + ',' + (gx + dx)) || []) {
         const d = hav(lat[n], lon[n], lat[m], lon[m]);
         if (d < bd && (busyAt.get(m) || []).some(x => x[0] === rid)) { bd = d; best = nodeKind[m]; }
       }
-      return best === 1 ? 'sig' : best === 2 ? 'zeb' : fast ? 'fast' : 'unc';
+      return best ? KIND[best] : fast ? 'fast' : 'unc';
     }
-    const KC = { sig: 3, zeb: 2, unc: 5, fast: 12 };
+    const KC = { sig: 3, zeb: 2, mark: 2, unc: 5, fast: 12 };
     const crossMemo = new WeakMap();   // a route's crossings don't depend on the filters, so work them out once
     const angClose = (x, y) => Math.abs(((x - y) + 540) % 360 - 180) < 4;
     function crossings(hs, cum) {
@@ -282,7 +284,7 @@
       st.cross = cx.map(c => Object.assign({}, c));
       st.cross.forEach(c => c.ends = c.at < 400 || c.at > st.len - 400);
       const mid = st.cross.filter(c => !c.ends);
-      st.nLights = mid.filter(c => c.kind === 'sig').length; st.nZebra = mid.filter(c => c.kind === 'zeb').length;
+      st.nLights = mid.filter(c => c.kind === 'sig').length; st.nZebra = mid.filter(c => c.kind === 'zeb' || c.kind === 'mark').length;
       st.nUnc = mid.filter(c => c.kind === 'unc').length; st.nFast = mid.filter(c => c.kind === 'fast').length;
       st.far = far; st.bearing = bearing(lat[n0], lon[n0], lat[farN], lon[farN]);
       if (P) st.score = score(st, P);

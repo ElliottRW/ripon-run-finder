@@ -58,7 +58,7 @@ ways.append([rid_of({'name': 'Leisure centre'}, -1), 7, TK.index('service'), 0, 
 edges += [0, nid(g), len(ways) - 1]
 
 # node features: crossings, barriers, busy roads present at the node
-sig = []; zebra = []; stile = []; gate = []
+sig = []; zebra = []; marked = []; stile = []; gate = []
 busy = {}
 arms = []
 BUSYC = {'trunk': 0, 'primary': 1, 'secondary': 2, 'tertiary': 3, 'trunk_link': 0, 'primary_link': 1, 'secondary_link': 2, 'tertiary_link': 3}
@@ -95,7 +95,8 @@ for n, i in node_idx.items():
     if n < 0: continue
     t = M.nodes[n].get('tags', {})
     if t.get('highway') == 'traffic_signals' or t.get('crossing') == 'traffic_signals' or t.get('crossing:signals') == 'yes': sig.append(i)
-    elif t.get('crossing') in ('zebra', 'marked', 'uncontrolled') or t.get('crossing_ref') == 'zebra': zebra.append(i)
+    elif t.get('crossing') == 'zebra' or t.get('crossing_ref') == 'zebra' or t.get('crossing:markings') == 'zebra': zebra.append(i)   # black-and-white zebra: traffic must stop
+    elif t.get('crossing') in ('marked', 'uncontrolled'): marked.append(i)   # painted crossing point, no lights or zebra
     if t.get('barrier') == 'stile': stile.append(i)
     elif t.get('barrier') in ('gate', 'kissing_gate', 'swing_gate'): gate.append(i)
     rs = []
@@ -118,7 +119,7 @@ def delta(a):
     for x, y in zip(a, a[1:]): out.append(y - x)
     return out
 G = {'v': 1, 'built': '2026-12-04', 'start': [RR.START_LL[0], RR.START_LL[1]], 'lat': delta(lat), 'lon': delta(lon), 'edges': edges, 'ways': ways,
-     'names': names, 'walks': walks, 'cls': CLS, 'tk': TK, 'sig': sig, 'zebra': zebra, 'stile': stile, 'gate': gate,
+     'names': names, 'walks': walks, 'cls': CLS, 'tk': TK, 'sig': sig, 'zebra': zebra, 'marked': marked, 'stile': stile, 'gate': gate,
      'busy': [[i] + sum(v, []) for i, v in busy.items()], 'arms': arms}
 out = os.path.join(os.path.dirname(__file__), '..', 'site', 'data', 'graph.json')
 json.dump(G, open(out, 'w'), separators=(',', ':'))

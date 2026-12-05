@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=8">
-<link rel="preload" href="data/graph.json?v=4" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css?v=10">
+<link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
 <header class="top">
@@ -44,11 +44,12 @@
     <dt>Road crossings</dt>
     <dd>
       <p>A crossing is counted whenever the run has to get across a <b>main road</b>: an A road, a B road or a town through-road (Harrogate Road, North Street, Bondgate and so on). Crossing quiet residential streets isn't counted.</p>
-      <p>It works out which pavement you'd be on. At every junction it looks at which main roads you'd have to cross to get from the pavement you arrive on to the one you leave on. Then it picks the side of the road for the whole run that needs the fewest, safest crossings. Traffic lights or a zebra within 40 m of where you cross count as a controlled crossing. A road of 50 mph or more with no crossing point counts as a fast road.</p>
+      <p>It works out which pavement you'd be on. At every junction it looks at which main roads you'd have to cross to get from the pavement you arrive on to the one you leave on. Then it picks the side of the road for the whole run that needs the fewest, safest crossings. Traffic lights, a zebra or a marked crossing point within 40 m of where you cross count as a crossing point. A road of 50 mph or more with no crossing point counts as a fast road.</p>
       <p>Crossings in the first and last 400 m, such as Bondgate outside the leisure centre, are listed but don't count against the filter.</p>
+      <p>On the map: <span class="ikey sig">🚦</span> traffic lights, <span class="ikey zeb"></span> a zebra crossing (traffic must stop), <span class="ikey mark"></span> a marked crossing point with no zebra or lights (wait for a gap), <span class="ikey unc">!</span> no crossing point, and <span class="ikey fast">!</span> no crossing point where traffic is fast.</p>
       <ul>
-        <li><b>As few as possible:</b> never a fast road without lights. Up to 4 crossings, 2 of them without lights, on runs up to 8 km, rising to 8 (4 without lights) at 15 km.</li>
-        <li><b>A few is fine:</b> up to 8 crossings on runs up to 8 km, then about one per km. At most one fast road without lights.</li>
+        <li><b>As few as possible:</b> never a fast road with no crossing point. Up to 4 crossings, 2 of them with no crossing point, on runs up to 8 km, rising to 8 (4 with no crossing point) at 15 km.</li>
+        <li><b>A few is fine:</b> up to 8 crossings on runs up to 8 km, then about one per km. At most one fast road with no crossing point.</li>
         <li><b>Don't mind:</b> no limit, though it still steers away from fast roads.</li>
       </ul>
     </dd>
@@ -200,6 +201,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
