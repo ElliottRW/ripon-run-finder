@@ -305,6 +305,7 @@
     function misses(hs, st, P, km) {
       const o = P.o, L = km * 1000, out = [];
       if (Math.abs(st.len - L) > Math.max(250, L * 0.06)) out.push(`it's ${(st.len / 1000).toFixed(1)} km`);
+      if (hs.some(h => P.mult[eW[h >> 1]] === Infinity)) out.push(o.night ? 'it uses footpaths, or roads with no pavement that are not safe after dark' : 'it uses footpaths or tracks');
       if (o.night && (st.unlit > 0 || st.unknown > 0.2 * st.len)) out.push(`${Math.round((st.unknown + st.unlit) / 100) / 10} km has no lighting record or is unlit`);
       const stops = st.nLights + st.nZebra + st.nUnc + st.nFast, lim = limits(km);
       if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) out.push(`it has ${stops} road crossings${st.nFast ? ', including a fast road with no lights' : ''}`);

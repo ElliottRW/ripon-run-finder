@@ -47,7 +47,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=11');
+  const worker = new Worker('worker.js?v=12');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);

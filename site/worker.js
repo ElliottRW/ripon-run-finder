@@ -1,5 +1,5 @@
 /* Background worker: loads the network and route library, answers queries, reports progress. */
-importScripts('engine.js');
+importScripts('engine.js?v=2');
 let E = null, LIB = [];
 
 async function fetchJSON(url, stage, share, base) {
