@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const form = $('filters'), go = $('go');
-  let ready = false, results = [], idx = 0, seen = new Set(), qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
+  let ready = false, results = [], idx = 0, seen = new Set(), sid = 0, filling = false, qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
 
   // ---------- tabs: "Find a run" and "How it works"
   function showTab() {
@@ -31,7 +31,7 @@
     customStart = [e.latlng.lat, e.latlng.lng]; tapMode = false; $('tapHint').hidden = true;
     if (startMarker) startMarker.remove();
     startMarker = pin(customStart, '#16181d', 18).addTo(map);
-    search(false);
+    search();
   });
 
   // ---------- busy overlay with progress and time left
@@ -47,23 +47,27 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=8');
+  const worker = new Worker('worker.js?v=9');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
     if (m.type === 'ready') {
       ready = true; startLL = m.start; go.disabled = false; go.textContent = 'Find runs';
       map.setMaxBounds(L.latLngBounds(m.bounds).pad(0.15)); map.setMinZoom(11);
-      search(false);
+      search();
+    }
+    // more runs found in the background: add them to the end without moving off the current run
+    if (m.type === 'more' && m.sid === sid) {
+      results = results.concat(m.routes); filling = !m.done;
+      if (!$('card').hidden) { runList(false); heading(); }
     }
     if (m.type === 'error') { busy(false); showEmpty('Sorry, the map data could not be loaded. Check your connection and reload the page. (' + m.error + ')'); }
     if (m.type === 'result' && m.id === qid) {
       busy(false); go.disabled = false;
       if (m.error) return showEmpty(m.error);
-      results = m.routes;
+      results = m.routes; sid = m.sid; filling = !m.done;
       if (!results.length) return showEmpty('No loop matched all of those filters. Try a different distance or direction, or relax the road crossings or surface.');
-      idx = m.fresh ? (m.noneNew ? Math.min(idx, results.length - 1) : m.firstNew) : 0;
-      $('moreMsg').hidden = !m.noneNew;
+      idx = 0;
       $('empty').hidden = true; render();
       if (userAsked && window.matchMedia('(max-width: 860px)').matches) map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'start' });
       userAsked = false;
@@ -106,16 +110,15 @@
     else { tapMode = false; $('tapHint').hidden = true; customStart = null; if (startMarker) { startMarker.remove(); startMarker = null; } }
   });
   let userAsked = false;
-  form.addEventListener('submit', e => { e.preventDefault(); userAsked = true; search(false); });
-  $('fresh').addEventListener('click', () => search(true));
+  form.addEventListener('submit', e => { e.preventDefault(); userAsked = true; search(); });
 
-  function search(fresh) {
+  function search() {
     if (!ready) return;
     const v = $('start').value;
     if (v === 'map' && !customStart) { tapMode = true; $('tapHint').hidden = false; return; }
     const start = v === 'lc' ? 'lc' : v === 'map' ? customStart : v.split(',').map(Number);
     qid++; go.disabled = true; busy(true, 'Finding runs', 0);
-    worker.postMessage({ type: 'query', id: qid, opts: opts(), start, fresh });
+    worker.postMessage({ type: 'query', id: qid, opts: opts(), start });
   }
 
   // ---------- results
@@ -124,7 +127,7 @@
   const pct = (a, b) => Math.round(100 * a / b) + '%';
   function render() {
     const r = results[idx], o = opts();
-    runList();
+    runList(true);
     seen.add(r.id);
     layer.clearLayers();
     const line = r.coords;
@@ -148,8 +151,7 @@
     map.fitBounds(L.latLngBounds(line).pad(0.08));
 
     $('card').hidden = false;
-    $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : `Run ${idx + 1} of ${results.length}`;
-    $('rSub').textContent = (r.name ? `Run ${idx + 1} of ${results.length} · ` : '') + `${km(r.len)} · about ${fmtT(r.len)}`;
+    heading();
     $('prev').disabled = idx === 0; $('next').disabled = idx === results.length - 1;
     const mid = r.cross.filter(c => !c.ends);
     const noLights = mid.filter(c => c.kind === 'unc' || c.kind === 'fast').length;
@@ -186,17 +188,25 @@
   }
   const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   // numbered list of every run for these filters; a tick marks ones already looked at
-  function runList() {
+  function heading() {
+    const r = results[idx];
+    $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : `Run ${idx + 1} of ${results.length}`;
+    $('rSub').textContent = (r.name ? `Run ${idx + 1} of ${results.length} · ` : '') + `${km(r.len)} · about ${fmtT(r.len)}`;
+    $('next').disabled = idx === results.length - 1;
+  }
+  function runList(follow) {
     $('runList').innerHTML = results.map((r, i) => {
       const was = seen.has(r.id) && i !== idx;
       return `<button type="button" class="rpill${i === idx ? ' cur' : ''}${was ? ' seen' : ''}" data-i="${i}" aria-label="Run ${i + 1}, ${km(r.len)}${was ? ', looked at' : ''}"${i === idx ? ' aria-current="true"' : ''}>${was ? '✓ ' : ''}${i + 1}</button>`;
     }).join('');
     const box = $('runList'), cur = box.querySelector('.cur');
-    if (cur) box.scrollTop += cur.getBoundingClientRect().top - box.getBoundingClientRect().top - 40; // keep the current run in view
+    if (cur && follow) box.scrollTop += cur.getBoundingClientRect().top - box.getBoundingClientRect().top - 40; // keep the current run in view
     const nSeen = results.filter((r, i) => seen.has(r.id) && i !== idx).length;
-    $('runKey').textContent = nSeen ? `✓ = looked at already (${nSeen}). Find different runs adds new ones to the end.` : 'Find different runs adds new ones to the end of this list.';
+    const n = results.length, s = n === 1 ? '' : 's';
+    $('runKey').innerHTML = (filling ? `<i class="minispin" aria-hidden="true"></i>Finding more runs: ${n} so far` : `All ${n} different run${s} for these filters`) +
+      (nSeen ? ` · ✓ = looked at` : '');
   }
-  $('runList').addEventListener('click', e => { const b = e.target.closest('.rpill'); if (b) { idx = +b.dataset.i; $('moreMsg').hidden = true; render(); } });
+  $('runList').addEventListener('click', e => { const b = e.target.closest('.rpill'); if (b) { idx = +b.dataset.i; render(); } });
   $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
   $('next').onclick = () => { if (idx < results.length - 1) { idx++; render(); } };
   $('gpx').onclick = () => {

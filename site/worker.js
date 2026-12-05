@@ -46,11 +46,14 @@ function pack(r, P) {
   };
 }
 
-// Each set of filters keeps its own list for the session. "Find different runs" adds new runs to
-// the end of that list and never repeats one that's already in it.
+// Each set of filters keeps its own list for the session. The first 8 runs come back straight away;
+// after that the worker keeps looking in the background and adds every different run it finds to
+// the end of the list, until it stops finding new ones. Nothing in the list is ever repeated.
 const sessions = new Map();
-let nextId = 1, cur = null;
-const DIFF = 0.6; // two runs are "the same" if 60% or more of the shorter one is shared with the other
+let nextId = 1, cur = null, fillTimer = 0;
+const DIFF = 0.6;      // two runs are "the same" if 60% or more of the shorter one is shared with the other
+const MAX_RUNS = 60;   // enough choice for anyone; later finds score worse anyway
+const GIVE_UP = 4;     // background tries in a row that find nothing new
 function share(a, b) { let i = 0; for (const x of b) if (a.has(x)) i++; return i / Math.min(a.size, b.size); }
 // best-scoring runs first, skipping any too like one already in the list or already picked
 function pickDifferent(cands, P, have) {
@@ -61,75 +64,81 @@ function pickDifferent(cands, P, have) {
 
 function query(q) {
   const t0 = Date.now();
+  clearTimeout(fillTimer);
   const P = E.profile(q.opts);
   let start = 0;
   if (q.start && q.start !== 'lc') {
     start = E.snap(q.start[0], q.start[1], P, 600);
     if (start < 0) {
+      cur = null;
       const d = RiponEngine.hav(q.start[0], q.start[1], E.lat[0], E.lon[0]);
       return postMessage({ type: 'result', id: q.id, error: d > 8500 ? 'That start is outside the area this site covers (about 9 km around Ripon). Tap somewhere closer in.' : 'No street or path you can use with these filters within 600 m of that point. Tap nearer a road or path.' });
     }
   }
   const key = JSON.stringify([q.opts, start]);
   let ses = sessions.get(key);
-  if (ses && !q.fresh) { cur = ses; return send(q, ses, 0, false, t0); }
-
-  // candidates: ready-made runs that fit (leisure centre start only)
-  const lib = [];
-  if (start === 0) {
-    for (const r of LIB) {
-      const st = E.evaluate(r.hs, P);
-      if (E.fits(r.hs, st, P, P.o.km)) lib.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name, ok: true });
-    }
-  }
-  postMessage({ type: 'progress', stage: 'Checking ready-made runs', frac: 1, eta: 0 });
-
   if (!ses) {
-    // first search with these filters
-    let found = lib;
+    // ready-made runs that fit (leisure centre start only)
+    const lib = [];
+    if (start === 0) {
+      for (const r of LIB) {
+        const st = E.evaluate(r.hs, P);
+        if (E.fits(r.hs, st, P, P.o.km)) lib.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name, ok: true });
+      }
+    }
+    postMessage({ type: 'progress', stage: 'Checking ready-made runs', frac: 1, eta: 0 });
+    let found = lib, tried = 0;
     if (lib.length < 4) {
-      const gen = plan(q, start, 0, 1, 1);
+      const gen = plan(q.opts, start, 0, true); tried = 1;
       found = found.concat(gen.filter(r => r.ok));
       if (!found.length) found = gen.slice(0, 5); // nothing meets every filter: the closest few
     }
-    const list = pickDifferent(found, P, []).slice(0, 8);
-    ses = { list, closest: list.length > 0 && !list.some(r => r.ok) };
+    const ranked = pickDifferent(found, P, []);
+    const list = ranked.slice(0, 8);
     list.forEach(r => { r.id = nextId++; });
-    sessions.set(key, ses); cur = ses;
-    return send(q, ses, 0, false, t0);
+    ses = { sid: nextId++, opts: q.opts, start, P, list, spare: ranked.slice(8), round: tried, dry: 0, closest: list.length > 0 && !list.some(r => r.ok) };
+    ses.done = ses.closest || !list.length;
+    sessions.set(key, ses);
   }
-
-  // "Find different runs": keep everything already listed, add up to 8 runs unlike any of them
   cur = ses;
-  const avoid = ses.list.map(r => r.set), before = ses.list.length;
-  let fresh = pickDifferent(lib, P, avoid);
-  // each round turns the shapes to new compass bearings; stop once there are a few new runs
-  for (let round = 1; round <= 10 && fresh.length < 4 && Date.now() - t0 < 9000; round++) {
-    const gen = plan(q, start, (round * 37 + Math.random() * 20) % 60, round, 10).filter(r => r.ok || ses.closest);
-    fresh = pickDifferent(fresh.concat(gen), P, avoid);
-  }
-  fresh = fresh.slice(0, 8);
-  fresh.forEach(r => { r.id = nextId++; });
-  ses.list = ses.list.concat(fresh);
-  send(q, ses, before, fresh.length === 0, t0);
+  postMessage({ type: 'result', id: q.id, ms: Date.now() - t0, sid: ses.sid, routes: ses.list.map(r => packed(r, ses.P)), done: ses.done });
+  if (!ses.done) fillTimer = setTimeout(fill, 30);
 }
 
-function plan(q, start, off, round, rounds) {
-  const P = E.profile(q.opts);
-  const gen = E.generate(Object.assign({}, q.opts), start, (done, total, ms) => {
-    postMessage({ type: 'progress', stage: rounds > 1 && round > 1 ? `Looking for more different runs (try ${round} of up to ${rounds})` : 'Planning new runs', frac: done / total, eta: done ? ms / done * (total - done) : null });
-  }, 15000, off);
+// One background step, then yield so a new search is never kept waiting for long.
+function fill() {
+  const ses = cur;
+  if (!ses || ses.done) return;
+  const have = ses.list.map(r => r.set);
+  let add;
+  if (ses.spare) { add = pickDifferent(ses.spare, ses.P, have); ses.spare = null; }
+  else {
+    ses.round++;
+    // each round turns the loop shapes to new compass bearings
+    const gen = plan(ses.opts, ses.start, (ses.round * 37 + Math.random() * 20) % 60, false).filter(r => r.ok);
+    add = pickDifferent(gen, ses.P, have);
+    ses.dry = add.length ? 0 : ses.dry + 1;
+  }
+  add = add.slice(0, MAX_RUNS - ses.list.length);
+  add.forEach(r => { r.id = nextId++; });
+  ses.list = ses.list.concat(add);
+  ses.done = ses.dry >= GIVE_UP || ses.list.length >= MAX_RUNS;
+  if (add.length || ses.done) postMessage({ type: 'more', sid: ses.sid, routes: add.map(r => packed(r, ses.P)), done: ses.done, total: ses.list.length });
+  if (!ses.done && cur === ses) fillTimer = setTimeout(fill, 30);
+}
+
+function plan(opts, start, off, loud) {
+  const P = E.profile(opts);
+  const gen = E.generate(Object.assign({}, opts), start, loud ? (done, total, ms) => {
+    postMessage({ type: 'progress', stage: 'Planning new runs', frac: done / total, eta: done ? ms / done * (total - done) : null });
+  } : () => {}, 15000, off);
   gen.forEach(r => { r.source = 'new'; r.ok = E.fits(r.hs, r.st, P, P.o.km); r.set = r.set || E.edgeSet(r.hs); });
   return gen;
 }
 
-function send(q, ses, firstNew, noneNew, t0) {
-  const P = E.profile(q.opts);
-  const routes = ses.list.map(r => {
-    if (!r.packed) r.packed = Object.assign(pack(r, P), { id: r.id, ok: r.ok !== false, misses: r.ok === false ? E.misses(r.hs, r.st, P, P.o.km) : [] });
-    return r.packed;
-  });
-  postMessage({ type: 'result', id: q.id, ms: Date.now() - t0, routes, firstNew, noneNew, fresh: !!q.fresh });
+function packed(r, P) {
+  if (!r.packed) r.packed = Object.assign(pack(r, P), { id: r.id, ok: r.ok !== false, misses: r.ok === false ? E.misses(r.hs, r.st, P, P.o.km) : [] });
+  return r.packed;
 }
 
 onmessage = ev => {
