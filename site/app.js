@@ -191,4 +191,135 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
     a.download = `ripon-${(r.len / 1000).toFixed(1)}km-run.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   };
+
+  // ---------- follow this run: live position on the route, next turn and progress.
+  // The location is only used here in the page; nothing is saved or sent.
+  const folLayer = L.layerGroup().addTo(map);
+  const RAD = Math.PI / 180, MPD = 6371000 * RAD; // metres per degree of latitude
+  const fmtD = m => m < 1000 ? `${Math.max(0, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
+  const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
+  let fol = null;
+
+  function setTurn(main, sub, cls) {
+    $('fTurn').textContent = main; $('fTurnDist').textContent = sub || '';
+    $('fNext').className = 'fnext' + (cls ? ' ' + cls : '');
+  }
+  function say(t) {
+    if (!$('fVoice').checked || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }
+  async function keepAwake() {
+    try { if (fol && 'wakeLock' in navigator && !fol.lock) { fol.lock = await navigator.wakeLock.request('screen'); fol.lock.addEventListener('release', () => { if (fol) fol.lock = null; }); } } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (fol && document.visibilityState === 'visible') keepAwake(); });
+
+  function startFollow() {
+    const r = results[idx];
+    if (!r) return;
+    if (!('geolocation' in navigator) || !window.isSecureContext) { alert("This browser can't share your location with the page, so it can't follow the run."); return; }
+    const kx = Math.cos(r.coords[0][0] * RAD) * MPD;
+    fol = {
+      r, kx, xy: r.coords.map(p => [p[1] * kx, p[0] * MPD]), prog: -1, t0: 0, auto: true, spoken: null, ll: null, finished: false, lock: null,
+      done: L.polyline([], { color: '#16181d', weight: 5, opacity: 0.55, interactive: false }).addTo(folLayer), me: null, acc: null
+    };
+    document.body.classList.add('following');
+    $('fNext').hidden = false; $('fBar').hidden = false; $('fCentre').hidden = true;
+    $('fDone').textContent = '0.0 km'; $('fLeft').textContent = km(r.len); $('fTime').textContent = '0:00';
+    setTurn('Finding your location…', 'Allow location if your phone asks');
+    map.invalidateSize();
+    fol.watch = navigator.geolocation.watchPosition(onFix, onFixErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+    fol.tick = setInterval(() => { if (fol && fol.t0 && !fol.finished) $('fTime').textContent = clock(Date.now() - fol.t0); }, 1000);
+    keepAwake();
+    if ($('fVoice').checked) say('Following the run.');
+  }
+  function stopFollow() {
+    if (!fol) return;
+    navigator.geolocation.clearWatch(fol.watch); clearInterval(fol.tick);
+    if (fol.lock) fol.lock.release().catch(() => {});
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    fol = null; folLayer.clearLayers();
+    document.body.classList.remove('following');
+    $('fNext').hidden = true; $('fBar').hidden = true;
+    map.invalidateSize();
+    if (results[idx]) map.fitBounds(L.latLngBounds(results[idx].coords).pad(0.08));
+  }
+
+  // Where on the route is this point? Among the stretches close to it, take the first one at or
+  // after the progress so far, so out-and-back sections and the shared start and finish work.
+  function match(ll) {
+    const { xy, r } = fol, cum = r.cum, px = ll[1] * fol.kx, py = ll[0] * MPD, segs = [];
+    let best = Infinity;
+    for (let i = 0; i + 1 < xy.length; i++) {
+      const ax = xy[i][0], ay = xy[i][1], dx = xy[i + 1][0] - ax, dy = xy[i + 1][1] - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      segs.push({ d, a: cum[i] + t * (cum[i + 1] - cum[i]) });
+      if (d < best) best = d;
+    }
+    const near = segs.filter(s => s.d <= (fol.prog < 0 ? best + 10 : Math.max(best + 15, 30)));
+    const first = list => list.reduce((p, s) => s.a < p.a ? s : p);
+    if (fol.prog < 0) return first(near);
+    const ahead = near.filter(s => s.a >= fol.prog - 60);
+    return ahead.length ? first(ahead) : near.reduce((p, s) => s.a > p.a ? s : p);
+  }
+  function distTo(ll, p) { return Math.hypot((ll[1] - p[1]) * fol.kx, (ll[0] - p[0]) * MPD); }
+
+  function onFix(pos) {
+    if (!fol) return;
+    const c = pos.coords, ll = [c.latitude, c.longitude], r = fol.r;
+    fol.ll = ll;
+    if (!fol.me) {
+      fol.acc = L.circle(ll, { radius: c.accuracy, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(folLayer);
+      fol.me = L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false }).addTo(folLayer);
+    } else { fol.me.setLatLng(ll); fol.acc.setLatLng(ll).setRadius(c.accuracy); }
+    if (fol.auto) map.setView(ll, Math.max(map.getZoom(), 16), { animate: true });
+    if (fol.finished) return;
+
+    const m = match(ll), offAt = Math.max(40, Math.min(c.accuracy || 0, 80));
+    if (m.d > offAt) {
+      if (fol.prog < 0) setTurn('Head to the start', `${fmtD(distTo(ll, r.coords[0]))} away`);
+      else {
+        setTurn('Off the route', `${fmtD(m.d)} from the pink line. Head back to it.`, 'off');
+        if (fol.spoken !== 'off') { fol.spoken = 'off'; say('You are off the route.'); }
+      }
+      return;
+    }
+    if (fol.prog < 0) { fol.t0 = Date.now(); say('On the route. Off you go.'); }
+    fol.prog = m.a;
+    if (fol.spoken === 'off') fol.spoken = null;
+
+    // the part already run, drawn darker
+    const cum = r.cum; let i = 0;
+    while (i + 1 < cum.length && cum[i + 1] <= m.a) i++;
+    const f = i + 1 < cum.length ? (m.a - cum[i]) / Math.max(1e-6, cum[i + 1] - cum[i]) : 0;
+    const tip = i + 1 < cum.length ? [r.coords[i][0] + f * (r.coords[i + 1][0] - r.coords[i][0]), r.coords[i][1] + f * (r.coords[i + 1][1] - r.coords[i][1])] : r.coords[i];
+    fol.done.setLatLngs(r.coords.slice(0, i + 1).concat([tip]));
+
+    const left = r.len - m.a;
+    $('fDone').textContent = km(m.a); $('fLeft').textContent = km(left);
+    if (left < 40 && m.a > 0.6 * r.len) {
+      fol.finished = true;
+      const t = clock(Date.now() - fol.t0);
+      $('fTime').textContent = t; $('fLeft').textContent = '0.0 km'; $('fDone').textContent = km(r.len);
+      setTurn('Finished!', `${km(r.len)} in ${t}`, 'fin'); say('Run finished. Well done.');
+      return;
+    }
+    const nx = r.dirs.find((d, k) => k > 0 && d.at > m.a + 8);
+    if (nx) {
+      const togo = nx.at - m.a;
+      setTurn(nx.txt, `in ${fmtD(togo)}`);
+      if (togo <= 60 && fol.spoken !== nx) { fol.spoken = nx; say(`In ${fmtD(togo).replace(' m', ' metres')}, ${nx.txt}`); }
+    } else setTurn('Carry on to the finish', `in ${fmtD(left)}`);
+  }
+  function onFixErr(e) {
+    if (!fol) return;
+    if (e.code === 1) setTurn('Location is blocked', 'Allow location for this website in your phone settings, then press Follow this run again.', 'off');
+    else if (!fol.ll) setTurn('Still looking for your location…', 'This can take a minute outdoors.');
+  }
+
+  $('followBtn').onclick = startFollow;
+  $('fStop').onclick = stopFollow;
+  $('fCentre').onclick = () => { if (!fol) return; fol.auto = true; $('fCentre').hidden = true; if (fol.ll) map.setView(fol.ll, Math.max(map.getZoom(), 16)); };
+  map.on('dragstart', () => { if (fol) { fol.auto = false; $('fCentre').hidden = false; } });
+  document.addEventListener('keydown', e => { if (fol && e.key === 'Escape') stopFollow(); });
 })();
