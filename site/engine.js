@@ -16,8 +16,8 @@
     road: { 'pavement': 1, 'trail': 1, 'town path': 1, 'path?': 1.8, 'main road': 1.6, 'town road': 1.2, 'fast lane': 2.5, 'lane': 1.4, 'service': 1.1, 'quiet road': 1, 'quiet lane': 1.1, 'residential': 1 }
   };
   const CROSS = { // metres-equivalent penalty: lights, zebra/marked, no lights, no lights on a fast road
-    min: { sig: 250, zeb: 150, unc: 900, fast: 1600, mouth: 40 },
-    med: { sig: 70, zeb: 35, unc: 220, fast: 700, mouth: 10 },
+    min: { sig: 250, zeb: 150, unc: 900, fast: 1600, mouth: 350 },
+    med: { sig: 70, zeb: 35, unc: 220, fast: 700, mouth: 90 },
     any: { sig: 0, zeb: 0, unc: 15, fast: 250, mouth: 0 }
   };
   const DIRS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
@@ -99,6 +99,73 @@
         if (list) list.push({ n, kind: k, road: G.names[rid] || 'a main road' });
       }
       return pen;
+    }
+
+    // ---------- road crossings, following which pavement you're on
+    // At every junction the route passes, the main-road arms are laid out by compass bearing. Getting from the
+    // pavement you arrive on to the one you leave on means crossing every arm in between, going round whichever
+    // way is cheaper. A small dynamic programme picks the side of the road for the whole route that needs the
+    // fewest (and safest) crossings, and lists them.
+    const armsAt = new Map();
+    (G.arms || []).forEach(r => { const l = []; for (let k = 1; k < r.length; k += 3) l.push({ rid: r[k], fast: r[k + 1], b: r[k + 2] }); armsAt.set(r[0], l); });
+    const CG = 0.001, ctrlGrid = new Map();
+    for (const n of G.sig.concat(G.zebra)) { const k = Math.floor(lat[n] / CG) + ',' + Math.floor(lon[n] / CG); if (!ctrlGrid.has(k)) ctrlGrid.set(k, []); ctrlGrid.get(k).push(n); }
+    function crossingKind(n, rid, fast) {
+      if (nodeKind[n]) return nodeKind[n] === 1 ? 'sig' : 'zeb';
+      // lights or a zebra on the same road within 40 m of the junction count as crossing there
+      let best = 0, bd = 40; const gy = Math.floor(lat[n] / CG), gx = Math.floor(lon[n] / CG);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const m of ctrlGrid.get((gy + dy) + ',' + (gx + dx)) || []) {
+        const d = hav(lat[n], lon[n], lat[m], lon[m]);
+        if (d < bd && (busyAt.get(m) || []).some(x => x[0] === rid)) { bd = d; best = nodeKind[m]; }
+      }
+      return best === 1 ? 'sig' : best === 2 ? 'zeb' : fast ? 'fast' : 'unc';
+    }
+    const KC = { sig: 3, zeb: 2, unc: 5, fast: 12 };
+    const crossMemo = new WeakMap();   // a route's crossings don't depend on the filters, so work them out once
+    const angClose = (x, y) => Math.abs(((x - y) + 540) % 360 - 180) < 4;
+    function crossings(hs, cum) {
+      const K = hs.length; if (K < 2) return [];
+      let cost = [0, 0]; const back = [];
+      const quiet = w => footCls.has(wCls[w]) ? 0 : 0.5;
+      for (let i = 1; i < K; i++) {
+        const n = hFrom(hs[i]), wA = eW[hs[i - 1] >> 1], wB = eW[hs[i] >> 1], raw = armsAt.get(n);
+        if (!raw) {   // no main road here: switching pavements just means crossing the quiet street you're on
+          const c = Math.min(quiet(wA), quiet(wB));
+          const nc = [Math.min(cost[0], cost[1] + c), Math.min(cost[1], cost[0] + c)];
+          back.push([[cost[0] <= cost[1] + c ? 0 : 1, []], [cost[1] <= cost[0] + c ? 1 : 0, []]]); cost = nc; continue;
+        }
+        const pv = hFrom(hs[i - 1]), nx = hTo(hs[i]);
+        const A = bearing(lat[n], lon[n], lat[pv], lon[pv]), B = bearing(lat[n], lon[n], lat[nx], lon[nx]);
+        const arms = []; let gotA = false, gotB = false;
+        for (const a of raw) {
+          let role = 0;
+          if (!gotA && a.rid === wRid[wA] && !footCls.has(wCls[wA]) && angClose(a.b, A)) { role = 1; gotA = true; }
+          else if (!gotB && a.rid === wRid[wB] && !footCls.has(wCls[wB]) && angClose(a.b, B)) { role = 2; gotB = true; }
+          const kind = crossingKind(n, a.rid, a.fast);
+          arms.push({ b: a.b, role, c: KC[kind], ev: { n, kind, road: G.names[a.rid] || 'a main road', at: cum[i] } });
+        }
+        if (!gotA) arms.push({ b: A, role: 1, c: quiet(wA), ev: null });
+        if (!gotB) arms.push({ b: B, role: 2, c: quiet(wB), ev: null });
+        arms.sort((x, y) => x.b - y.b);
+        const m = arms.length, iA = arms.findIndex(a => a.role === 1), iB = arms.findIndex(a => a.role === 2);
+        const md = k => ((k % m) + m) % m;
+        // sector j lies clockwise of arm j. Arriving: right-hand pavement = anticlockwise of the arm you came in on.
+        const secIn = [md(iA - 1), iA], secOut = [iB, md(iB - 1)];
+        const move = (p, q) => {
+          let c1 = 0; const e1 = []; for (let j = p; j !== q;) { j = md(j + 1); c1 += arms[j].c; if (arms[j].ev) e1.push(arms[j].ev); }
+          let c2 = 0; const e2 = []; for (let j = p; j !== q; j = md(j - 1)) { c2 += arms[j].c; if (arms[j].ev) e2.push(arms[j].ev); }
+          return c1 <= c2 ? [c1, e1] : [c2, e2];
+        };
+        const nc = [Infinity, Infinity], bk = [null, null];
+        for (let so = 0; so < 2; so++) for (let si = 0; si < 2; si++) {
+          const [c, ev] = move(secIn[si], secOut[so]);
+          if (cost[si] + c < nc[so]) { nc[so] = cost[si] + c; bk[so] = [si, ev]; }
+        }
+        back.push(bk); cost = nc;
+      }
+      let s = cost[0] <= cost[1] ? 0 : 1; const out = [];
+      for (let i = back.length - 1; i >= 0; i--) { const [si, ev] = back[i][s]; for (let k = ev.length - 1; k >= 0; k--) out.push(ev[k]); s = si; }
+      return out.reverse();
     }
 
     // ---------- Dijkstra over half-edges (edge-state, so turns and crossings can be costed)
@@ -208,35 +275,11 @@
         const d = hav(lat[n0], lon[n0], lat[n], lon[n]); if (d > far) { far = d; farN = n; }
         if (i > 0) {
           const m = hFrom(h);
-          if (busyAt.has(m)) { const l = []; crossAt(m, eW[hs[i - 1] >> 1], w, null, l); l.forEach(c => { c.at = st.cum[i]; st.cross.push(c); }); }
           if (barrier[m] === 1) st.stiles++; else if (barrier[m] === 2) st.gates++;
         }
       }
-      // hidden crossings: turning onto a main road from one side and off it on the other
-      const side = (a, b, p) => ((lon[b] - lon[a]) * (lat[p] - lat[a]) - (lat[b] - lat[a]) * (lon[p] - lon[a])) > 0 ? 1 : -1;
-      const turn = (p0, p1, p2) => { const a1 = Math.atan2(lat[p1] - lat[p0], lon[p1] - lon[p0]), a2 = Math.atan2(lat[p2] - lat[p1], lon[p2] - lon[p1]); return Math.abs(((a2 - a1) / D2R + 540) % 360 - 180); };
-      for (let i = 0; i < hs.length;) {
-        const w = eW[hs[i] >> 1];
-        if (!busyCls.has(wCls[w])) { i++; continue; }
-        let j = i; while (j + 1 < hs.length && wRid[eW[hs[j + 1] >> 1]] === wRid[w]) j++;
-        if (i > 0 && j < hs.length - 1) {
-          const pIn = hFrom(hs[i - 1]), a1 = hFrom(hs[i]), b1 = hTo(hs[i]), a2 = hFrom(hs[j]), b2 = hTo(hs[j]), pOut = hTo(hs[j + 1]);
-          if (turn(pIn, a1, b1) > 20 && turn(a2, b2, pOut) > 20 && side(a1, b1, pIn) !== side(a2, b2, pOut)) {
-            let k = 'unc', at = st.cum[j + 1], n = b2;
-            for (let x = i; x <= j; x++) { const m = hTo(hs[x]); if (nodeKind[m]) { k = nodeKind[m] === 1 ? 'sig' : 'zeb'; at = st.cum[x + 1]; n = m; break; } }
-            if (k === 'unc' && (G.tk[wTk[w]] === 'fast lane' || wCls[w] === trunkCls)) k = 'fast';
-            st.cross.push({ n, kind: k, road: G.names[wRid[w]] || 'a main road', at, turning: true });
-          }
-        }
-        i = j + 1;
-      }
-      st.cross.sort((a, b) => a.at - b.at);
-      const rankK = { sig: 0, zeb: 1, fast: 2, unc: 3, mouth: 4 }, dd = [];
-      for (const c of st.cross) {
-        const j = dd.findIndex(x => x.road === c.road && Math.abs(x.at - c.at) < 80);
-        if (j < 0) dd.push(c); else if (rankK[c.kind] < rankK[dd[j].kind]) dd[j] = c;
-      }
-      st.cross = dd;
+      let cx = crossMemo.get(hs); if (!cx) { cx = crossings(hs, st.cum); crossMemo.set(hs, cx); }
+      st.cross = cx.map(c => Object.assign({}, c));
       st.cross.forEach(c => c.ends = c.at < 400 || c.at > st.len - 400);
       const mid = st.cross.filter(c => !c.ends);
       st.nLights = mid.filter(c => c.kind === 'sig').length; st.nZebra = mid.filter(c => c.kind === 'zeb').length;
@@ -258,7 +301,7 @@
       if (o.quiet) s += st.main * 0.8;
       return s / L;
     }
-    function limits(km) { return { minUnc: Math.max(1, Math.round(km / 5)), minStops: Math.max(3, Math.round(km / 3)), medStops: Math.max(7, Math.round(km * 0.8)) }; }
+    function limits(km) { return { minUnc: Math.max(2, Math.round(km / 4)), minStops: Math.max(4, Math.round(km / 2)), medStops: Math.max(8, Math.round(km)) }; }
     function misses(hs, st, P, km) {
       const o = P.o, L = km * 1000, out = [];
       if (Math.abs(st.len - L) > Math.max(250, L * 0.06)) out.push(`it's ${(st.len / 1000).toFixed(1)} km`);
@@ -420,7 +463,7 @@
       return hs;
     }
 
-    return { N, lat, lon, profile, generate, evaluate, score, fits, misses, rank, directions, coords, toNodes, fromNodes, snap, edgeSet, overlap, normOpts, nodeKind, barrier, hTo, hFrom, eW, wFlags, G };
+    return { N, lat, lon, profile, generate, evaluate, score, fits, misses, limits, rank, directions, coords, toNodes, fromNodes, snap, edgeSet, overlap, normOpts, nodeKind, barrier, hTo, hFrom, eW, wFlags, G };
   }
 
   const api = { Engine, normOpts, hav };

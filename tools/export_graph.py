@@ -60,6 +60,7 @@ edges += [0, nid(g), len(ways) - 1]
 # node features: crossings, barriers, busy roads present at the node
 sig = []; zebra = []; stile = []; gate = []
 busy = {}
+arms = []
 BUSYC = {'trunk': 0, 'primary': 1, 'secondary': 2, 'tertiary': 3, 'trunk_link': 0, 'primary_link': 1, 'secondary_link': 2, 'tertiary_link': 3}
 # how many edges of each main road meet at each node (1 = road ends here, 2+ = passes through)
 from collections import defaultdict
@@ -74,6 +75,22 @@ for w in M.ways:
         k = (nm, t['highway'], RR.mph(t))
         road_deg[n][k] = road_deg[n].get(k, 0) + c
 road_deg = {n: [(k[0], k[1], k[2], v) for k, v in d.items()] for n, d in road_deg.items()}
+# every main-road arm leaving each node, with its compass bearing (for working out which pavement you're on)
+def brg(p, q):
+    import math as m
+    y = m.sin(m.radians(q[1] - p[1])) * m.cos(m.radians(q[0])); x = m.cos(m.radians(p[0])) * m.sin(m.radians(q[0])) - m.sin(m.radians(p[0])) * m.cos(m.radians(q[0])) * m.cos(m.radians(q[1] - p[1]))
+    return round((m.degrees(m.atan2(y, x)) + 360) % 360)
+road_arms = defaultdict(list)
+for w in M.ways:
+    t = w['tags']
+    if t.get('highway') not in BUSYC: continue
+    nd = [n for n in w['nodes'] if n in M.nodes]
+    nm = t.get('name') or t.get('ref') or str(w['id'])
+    sp = RR.mph(t); cls = t['highway']
+    fast = 1 if ((cls in ('trunk', 'primary', 'trunk_link', 'primary_link') and (sp or 60) > 30) or (sp or 30) >= 50) else 0
+    for i, n in enumerate(nd):
+        for j in (i - 1, i + 1):
+            if 0 <= j < len(nd): road_arms[n].append((nm, fast, brg(M.ll(n), M.ll(nd[j]))))
 for n, i in node_idx.items():
     if n < 0: continue
     t = M.nodes[n].get('tags', {})
@@ -89,6 +106,12 @@ for n, i in node_idx.items():
             fast = 1 if ((cls in ('trunk', 'primary', 'trunk_link', 'primary_link') and (sp or 60) > 30) or (sp or 30) >= 50) else 0
             rs.append([rids[k], BUSYC[cls], fast, min(dg, 2)])   # dg 1 = the road ends here (a side-road mouth), 2 = it runs through
     if rs: busy[i] = rs
+    ar = []
+    for nm, fast, b in road_arms.get(n, ()):
+        k = nm if not nm.isdigit() else f'w{nm}'
+        if k not in rids: rids[k] = len(rids); names.append('' if nm.isdigit() else nm)
+        ar += [rids[k], fast, b]
+    if ar: arms.append([i] + ar)
 
 def delta(a):
     out = [a[0]]
@@ -96,7 +119,7 @@ def delta(a):
     return out
 G = {'v': 1, 'built': '2026-12-04', 'start': [RR.START_LL[0], RR.START_LL[1]], 'lat': delta(lat), 'lon': delta(lon), 'edges': edges, 'ways': ways,
      'names': names, 'walks': walks, 'cls': CLS, 'tk': TK, 'sig': sig, 'zebra': zebra, 'stile': stile, 'gate': gate,
-     'busy': [[i] + sum(v, []) for i, v in busy.items()]}
+     'busy': [[i] + sum(v, []) for i, v in busy.items()], 'arms': arms}
 out = os.path.join(os.path.dirname(__file__), '..', 'site', 'data', 'graph.json')
 json.dump(G, open(out, 'w'), separators=(',', ':'))
 print('nodes', len(lat), 'ways', len(ways), 'edges', len(edges) // 3, 'busy nodes', len(busy), 'bytes', os.path.getsize(out))

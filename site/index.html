@@ -9,18 +9,70 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=2">
-<link rel="preload" href="data/graph.json?v=2" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css?v=3">
+<link rel="preload" href="data/graph.json?v=3" as="fetch" crossorigin>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
     <h1>Ripon Run Finder</h1>
     <p class="sub">Loops from 2 to 15 km around Ripon, built from OpenStreetMap. Pick your filters and get a route to follow or load onto your watch.</p>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#" id="tabFind" class="on" aria-current="page">Find a run</a>
+      <a href="#how" id="tabHow">How it works</a>
+    </nav>
   </div>
 </header>
 
-<main class="wrap layout">
+<article id="howPanel" class="wrap how" hidden>
+  <h2>How it finds a run</h2>
+  <ol>
+    <li><b>The map.</b> It knows every street, lane and path within about 9.5 km of the Jack Laugher Leisure Centre, taken from OpenStreetMap in December 2026. That includes street lighting, speed limits, pavements, traffic lights and zebra crossings, stiles and gates, public footpaths and bridleways, and waymarked walks such as the Ripon Rowel. It leaves out private land, farm tracks with no public access and the paid-entry Fountains Abbey grounds.</li>
+    <li><b>Ready-made runs first.</b> About 600 loops from the leisure centre are planned in advance. They cover every half kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
+    <li><b>New runs when needed.</b> If fewer than four ready-made runs fit, or you start somewhere else, or you press <i>Find different runs</i>, it plans new loops on the spot. It tries dozens of shapes in different directions: triangles, out-and-back loops and figure-of-eights. It adjusts each one until the distance is right, then keeps the best. The bar shows how many it has tried and roughly how long is left, usually 1 to 5 seconds.</li>
+    <li><b>Ranking.</b> Each run is scored on how well it matches your filters: lighting, road crossings, surface, and how much of the route is run twice. Near-identical runs are dropped so you see different options, and runs you've already looked at move to the back.</li>
+    <li><b>When nothing fits.</b> If no loop meets every filter, you'll get the closest ones, with a note saying exactly what each misses.</li>
+  </ol>
+
+  <h2>What the filters mean</h2>
+  <dl>
+    <dt>Distance</dt>
+    <dd>Runs come within about 6% of the distance you pick (at least 250 m either way). The time shown is the distance at your pace, which you can set under <i>More options</i>.</dd>
+    <dt>Daylight or after dark</dt>
+    <dd><i>After dark</i> uses only streets and pavements, never footpaths, tracks or fields. It favours streets with lighting recorded on the map. Town streets with no lighting record count as lit, but country lanes don't. A run can't include any stretch recorded as unlit, and no more than a fifth of it can be streets with no lighting record. <i>Daylight</i> ignores lighting.</dd>
+    <dt>Road crossings</dt>
+    <dd>
+      <p>A crossing is counted whenever the run has to get across a <b>main road</b>: an A road, a B road or a town through-road (Harrogate Road, North Street, Bondgate and so on). Crossing quiet residential streets isn't counted.</p>
+      <p>It works out which pavement you'd be on. At every junction it looks at which main roads you'd have to cross to get from the pavement you arrive on to the one you leave on. Then it picks the side of the road for the whole run that needs the fewest, safest crossings. Traffic lights or a zebra within 40 m of where you cross count as a controlled crossing. A road of 50 mph or more with no crossing point counts as a fast road.</p>
+      <p>Crossings in the first and last 400 m, such as Bondgate outside the leisure centre, are listed but don't count against the filter.</p>
+      <ul>
+        <li><b>As few as possible:</b> never a fast road without lights. Up to 4 crossings, 2 of them without lights, on runs up to 8 km, rising to 8 (4 without lights) at 15 km.</li>
+        <li><b>A few is fine:</b> up to 8 crossings on runs up to 8 km, then about one per km. At most one fast road without lights.</li>
+        <li><b>Don't mind:</b> no limit, though it still steers away from fast roads.</li>
+      </ul>
+    </dd>
+    <dt>Surface</dt>
+    <dd><i>Roads and pavements</i> keeps off footpaths and tracks altogether. <i>A mix</i> uses any public path or road, with no preference. <i>Trails please</i> favours footpaths, bridleways, woods and riverside, and at least a third of the run is off-road.</dd>
+    <dt>Head towards</dt>
+    <dd>The furthest point of the run is within about 50° of the direction you choose.</dd>
+    <dt>Avoid stiles and steps</dt>
+    <dd>It never uses a path with a recorded stile or steps. Gates are fine.</dd>
+    <dt>Keep off main roads</dt>
+    <dd>It uses main roads only where it has to, and no more than a fifth of the run is on them.</dd>
+    <dt>Start and finish</dt>
+    <dd>Ready-made runs start at the leisure centre's north entrance. Any other start, including one you tap on the map, is planned on the spot.</dd>
+  </dl>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>The map data is recorded by volunteers. Lighting, path access and crossings can be missing or out of date, so check a new route in daylight first and follow local signs.</li>
+    <li>Distances come from the map, so your watch may read a few per cent differently.</li>
+    <li>Footpaths and fields can be muddy, especially in winter.</li>
+  </ul>
+  <p><a href="#" class="back">Back to finding a run</a></p>
+</article>
+
+<main class="wrap layout" id="find">
   <form id="filters" class="panel" autocomplete="off">
     <div class="field">
       <label for="km" class="lab">Distance <output id="kmOut">5 km</output></label>
@@ -129,6 +181,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

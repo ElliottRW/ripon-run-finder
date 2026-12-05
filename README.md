@@ -22,8 +22,9 @@ Everything runs in the visitor's browser, so there's no server to keep running. 
   - which roads each junction or crossing point sits on
   - traffic lights, zebras, stiles and gates
   - public rights of way and waymarked walks
-- `site/data/library.json` holds about 500 ready-made loops from the leisure centre. They cover every half kilometre and a spread of filter settings, and the best loop in each compass direction is kept, so it isn't all the west of town.
+- `site/data/library.json` holds about 600 ready-made loops from the leisure centre. They cover every half kilometre and a spread of filter settings, and the best loop in each compass direction is kept, so it isn't all the west of town.
 - `site/data/curated.json` holds the hand-checked routes: the run club's five 5 km routes and three trail loops.
+- Road crossings are counted by working out which pavement you'd be on: at each junction the planner finds which main-road arms you'd have to cross to get from the pavement you arrive on to the one you leave on, and picks the side of the road for the whole run that needs the fewest crossings. The site's *How it works* tab explains this and every filter.
 - `site/engine.js` is the route planner. It runs in a Web Worker (`site/worker.js`).
   - For each search, it first checks the ready-made and hand-checked loops against your filters.
   - If fewer than four fit, or you ask for different runs, it plans new loops on the spot, usually in 1–3 seconds.

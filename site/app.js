@@ -5,6 +5,18 @@
   const form = $('filters'), go = $('go');
   let ready = false, results = [], idx = 0, qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
 
+  // ---------- tabs: "Find a run" and "How it works"
+  function showTab() {
+    const how = location.hash === '#how';
+    $('howPanel').hidden = !how; $('find').hidden = how;
+    $('tabHow').classList.toggle('on', how); $('tabFind').classList.toggle('on', !how);
+    $('tabHow').toggleAttribute('aria-current', how); $('tabFind').toggleAttribute('aria-current', !how);
+    if (how) window.scrollTo(0, 0); else setTimeout(() => map.invalidateSize(), 0);
+  }
+  $('tabFind').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); showTab(); });
+  document.querySelector('#howPanel .back').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); showTab(); });
+  window.addEventListener('hashchange', showTab); window.addEventListener('popstate', showTab);
+
   // ---------- map
   const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([54.1305, -1.522], 13);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
@@ -35,7 +47,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=2');
+  const worker = new Worker('worker.js?v=3');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
@@ -55,6 +67,7 @@
       userAsked = false;
     }
   };
+  showTab();
   busy(true, 'Loading the street map', 0);
   worker.postMessage({ type: 'init' });
 

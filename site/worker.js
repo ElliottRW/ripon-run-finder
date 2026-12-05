@@ -18,14 +18,14 @@ async function fetchJSON(url, stage, share, base) {
 
 async function init() {
   const t0 = Date.now();
-  const G = await fetchJSON('data/graph.json?v=2', 'Loading the street map', 0.8, 0);
+  const G = await fetchJSON('data/graph.json?v=3', 'Loading the street map', 0.8, 0);
   E = RiponEngine.Engine(G);
-  const L = await fetchJSON('data/library.json?v=2', 'Loading ready-made runs', 0.2, 0.8);
+  const L = await fetchJSON('data/library.json?v=3', 'Loading ready-made runs', 0.2, 0.8);
   const dec = d => { const n = [d[0]]; for (let i = 1; i < d.length; i++) n.push(n[i - 1] + d[i]); return n; };
   LIB = L.routes.map(dec).map(ns => E.fromNodes(ns)).filter(Boolean).map(hs => ({ hs, set: E.edgeSet(hs) }));
   // hand-planned routes (the run club's, and the trail loops) go first, with their names
   try {
-    const C = await (await fetch('data/curated.json?v=2')).json();
+    const C = await (await fetch('data/curated.json?v=3')).json();
     C.forEach(c => { const hs = E.fromNodes(dec(c.d)); if (hs) LIB.unshift({ hs, set: E.edgeSet(hs), name: c.name }); });
   } catch (e) {}
   let s = 90, n = -90, we = 180, ea = -180;
