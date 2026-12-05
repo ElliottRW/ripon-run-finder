@@ -13,7 +13,9 @@
       "ref": "B6265",
       "lon_from": -1.4994,
       "lon_to": -1.41,
-      "min_mph": 50
+      "min_mph": 50,
+      "label": "Boroughbridge Road (B6265) past the racecourse",
+      "why": "no pavement and 60 mph traffic (local knowledge)"
     }
   ],
   "run_ok": [

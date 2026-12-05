@@ -15,10 +15,12 @@
     mixed: { 'pavement': 1, 'trail': 1, 'town path': 1, 'path?': 1.8, 'main road': 1.6, 'town road': 1.2, 'fast lane': 2.6, 'lane': 1.4, 'service': 1.1, 'quiet road': 1, 'quiet lane': 1.1, 'residential': 1 },
     road: { 'pavement': 1, 'trail': 1, 'town path': 1, 'path?': 1.8, 'main road': 1.6, 'town road': 1.2, 'fast lane': 2.5, 'lane': 1.4, 'service': 1.1, 'quiet road': 1, 'quiet lane': 1.1, 'residential': 1 }
   };
-  const CROSS = { // metres-equivalent penalty: lights, zebra/marked, no lights, no lights on a fast road
-    min: { sig: 250, zeb: 150, mark: 150, unc: 900, fast: 1600, mouth: 350 },
-    med: { sig: 70, zeb: 35, mark: 35, unc: 220, fast: 700, mouth: 90 },
-    any: { sig: 0, zeb: 0, mark: 0, unc: 15, fast: 250, mouth: 0 }
+  // metres-equivalent penalty for each crossing. Zebras are the easiest (traffic stops for you), then lights (you wait
+  // for the green man), then a marked crossing point (no priority, wait for a gap), then no crossing point at all.
+  const CROSS = {
+    min: { zeb: 60, sig: 250, mark: 400, unc: 900, fast: 1600, mouth: 350 },
+    med: { zeb: 15, sig: 70, mark: 120, unc: 220, fast: 700, mouth: 90 },
+    any: { zeb: 0, sig: 0, mark: 5, unc: 15, fast: 250, mouth: 0 }
   };
   const DIRS = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 
@@ -122,7 +124,7 @@
       }
       return best ? KIND[best] : fast ? 'fast' : 'unc';
     }
-    const KC = { sig: 3, zeb: 2, mark: 2, unc: 5, fast: 12 };
+    const KC = { zeb: 1, sig: 3, mark: 4, unc: 5, fast: 12 };   // the same order, for choosing which pavement to be on
     const crossMemo = new WeakMap();   // a route's crossings don't depend on the filters, so work them out once
     const angClose = (x, y) => Math.abs(((x - y) + 540) % 360 - 180) < 4;
     function crossings(hs, cum) {
@@ -284,7 +286,7 @@
       st.cross = cx.map(c => Object.assign({}, c));
       st.cross.forEach(c => c.ends = c.at < 400 || c.at > st.len - 400);
       const mid = st.cross.filter(c => !c.ends);
-      st.nLights = mid.filter(c => c.kind === 'sig').length; st.nZebra = mid.filter(c => c.kind === 'zeb' || c.kind === 'mark').length;
+      st.nLights = mid.filter(c => c.kind === 'sig').length; st.nZebra = mid.filter(c => c.kind === 'zeb').length; st.nMarked = mid.filter(c => c.kind === 'mark').length;
       st.nUnc = mid.filter(c => c.kind === 'unc').length; st.nFast = mid.filter(c => c.kind === 'fast').length;
       st.far = far; st.bearing = bearing(lat[n0], lon[n0], lat[farN], lon[farN]);
       if (P) st.score = score(st, P);
@@ -292,7 +294,7 @@
     }
     function score(st, P) {
       const o = P.o, L = st.len, c = P.cross;
-      let s = st.nLights * c.sig + st.nZebra * c.zeb + st.nUnc * c.unc + st.nFast * c.fast + st.rep * 1.5;
+      let s = st.nLights * c.sig + st.nZebra * c.zeb + st.nMarked * c.mark + st.nUnc * c.unc + st.nFast * c.fast + st.rep * 1.5;
       if (o.night) s += st.unknown * 2 + st.unlit * 8;
       else {
         if (o.surface === 'trail') s += -0.6 * (st.off + 0.4 * st.green) + 2.5 * st.fastLane;
@@ -309,9 +311,9 @@
       if (Math.abs(st.len - L) > Math.max(250, L * 0.06)) out.push(`it's ${(st.len / 1000).toFixed(1)} km`);
       if (hs.some(h => P.mult[eW[h >> 1]] === Infinity)) out.push(o.night ? 'it uses footpaths, or roads with no pavement that are not safe after dark' : 'it uses footpaths or tracks');
       if (o.night && (st.unlit > 0 || st.unknown > 0.2 * st.len)) out.push(`${Math.round((st.unknown + st.unlit) / 100) / 10} km has no lighting record or is unlit`);
-      const stops = st.nLights + st.nZebra + st.nUnc + st.nFast, lim = limits(km);
-      if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) out.push(`it has ${stops} road crossings${st.nFast ? ', including a fast road with no lights' : ''}`);
-      if (o.cross === 'med' && (st.nFast > 1 || stops > lim.medStops)) out.push(`it has ${stops} road crossings${st.nFast > 1 ? ', including ' + st.nFast + ' fast roads with no lights' : ''}`);
+      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(km);   // zebras don't count: traffic stops for you
+      if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) out.push(`it has ${stops} road crossings besides zebras${st.nFast ? ', including a fast road with no crossing point' : ''}`);
+      if (o.cross === 'med' && (st.nFast > 1 || stops > lim.medStops)) out.push(`it has ${stops} road crossings besides zebras${st.nFast > 1 ? ', including ' + st.nFast + ' fast roads with no crossing point' : ''}`);
       if (o.surface === 'trail' && st.off < 0.3 * st.len) out.push('less than a third is off-road');
       if (o.quiet && st.main > 0.2 * st.len) out.push('more than a fifth is on main roads');
       if (o.dir !== 'any' && Math.abs(((st.bearing - DIRS[o.dir]) + 540) % 360 - 180) > 50) out.push('it heads a different way');
@@ -325,7 +327,7 @@
       for (const h of hs) if (P.mult[eW[h >> 1]] === Infinity) return false;
       if (P.stileBlock && st.stiles) return false;
       if (o.night && (st.unlit > 0 || st.unknown > 0.2 * st.len)) return false;
-      const stops = st.nLights + st.nZebra + st.nUnc + st.nFast, lim = limits(km);
+      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(km);   // zebras don't count: traffic stops for you
       if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) return false;
       if (o.cross === 'med' && (st.nFast > 1 || stops > lim.medStops)) return false;
       if (o.surface === 'trail' && st.off < 0.3 * st.len) return false;
@@ -454,6 +456,80 @@
       return out;
     }
     function coords(hs) { const c = [[lat[hFrom(hs[0])], lon[hFrom(hs[0])]]]; for (const h of hs) c.push([lat[hTo(h)], lon[hTo(h)]]); return c; }
+    // ---------- run codes: a route as the coordinates of its junctions, so it survives rebuilds of the map data
+    // (node numbers change every rebuild, coordinates don't). Between two junctions the route follows the only
+    // chain of plain path or street that joins them; where that's ambiguous an extra point is kept.
+    const nDeg = n => deg[n + 1] - deg[n];
+    let coordIdx = null;
+    function nodeAt(la, lo) {
+      if (!coordIdx) { coordIdx = new Map(); for (let i = 0; i < N; i++) coordIdx.set(Math.round(lat[i] * 1e6) + ',' + Math.round(lon[i] * 1e6), i); }
+      const k = coordIdx.get(Math.round(la * 1e6) + ',' + Math.round(lo * 1e6));
+      if (k !== undefined) return k;
+      // not exact (the map data was refreshed): nearest node within 8 m
+      let best = -1, bd = 8; const gy = Math.floor(la / GRID), gx = Math.floor(lo / GRID);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const i of grid.get((gy + dy) + ',' + (gx + dx)) || []) {
+        const d = hav(la, lo, lat[i], lon[i]); if (d < bd) { bd = d; best = i; }
+      }
+      return best;
+    }
+    function chain(a, b) {   // shortest run of half-edges from a to b passing only through plain (2-way) nodes
+      let best = null, bl = Infinity;
+      for (let k = deg[a]; k < deg[a + 1]; k++) {
+        let h = adjH[k], cur = hTo(h), path = [h], len = eLen[h >> 1], steps = 0;
+        while (cur !== b && nDeg(cur) === 2 && steps++ < 5000) {
+          let nh = -1; for (let q = deg[cur]; q < deg[cur + 1]; q++) if ((adjH[q] >> 1) !== (h >> 1)) nh = adjH[q];
+          if (nh < 0) break;
+          h = nh; path.push(h); len += eLen[h >> 1]; cur = hTo(h);
+        }
+        if (cur === b && len < bl) { bl = len; best = path; }
+      }
+      return best;
+    }
+    const same = (x, y) => x && x.length === y.length && x.every((v, i) => v === y[i]);
+    function encPoly(pts) {   // Google polyline format, 6 decimal places
+      let out = '', pla = 0, plo = 0;
+      const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+      for (const [la, lo] of pts) { const a = Math.round(la * 1e6), b = Math.round(lo * 1e6); out += enc(a - pla) + enc(b - plo); pla = a; plo = b; }
+      return out;
+    }
+    function decPoly(s) {
+      const pts = []; let i = 0, la = 0, lo = 0;
+      const dec = () => { let r = 0, sh = 0, c; do { c = s.charCodeAt(i++) - 63; r |= (c & 0x1f) << sh; sh += 5; } while (c >= 0x20 && i <= s.length); return (r & 1) ? ~(r >> 1) : r >> 1; };
+      while (i < s.length) { la += dec(); lo += dec(); pts.push([la / 1e6, lo / 1e6]); }
+      return pts;
+    }
+    function toCode(hs) {
+      const ns = toNodes(hs), keep = [0], last = ns.length - 1;
+      let i = 0;
+      while (i < last) {
+        let j = i + 1; while (j < last && nDeg(ns[j]) === 2) j++;
+        if (same(chain(ns[i], ns[j]), hs.slice(i, j))) { keep.push(j); i = j; }
+        else { keep.push(i + 1); i = i + 1; }
+      }
+      let len = 0; for (const h of hs) len += eLen[h >> 1];
+      return encPoly(keep.map(k => [lat[ns[k]], lon[ns[k]]])) + '.' + Math.round(len);   // the length lets us spot a changed map
+    }
+    // returns { hs, exact } or null. exact = the route is the same length as when the code was made.
+    let P0 = null;
+    function fromCode(code) {
+      const m = /^([?-~]+)\.(\d+)$/.exec(String(code || '').trim());
+      if (!m) return null;
+      let pts; try { pts = decPoly(m[1]); } catch (e) { return null; }
+      if (pts.length < 2 || pts.some(p => !isFinite(p[0]) || !isFinite(p[1]))) return null;
+      const ns = pts.map(p => nodeAt(p[0], p[1]));
+      if (ns.some(n => n < 0)) return null;
+      const hs = [];
+      for (let i = 0; i + 1 < ns.length; i++) {
+        let c = chain(ns[i], ns[i + 1]);
+        // a junction appeared or went since the code was made: take the shortest way between the two points
+        if (!c) { P0 = P0 || profile({ km: 5, surface: 'mixed', cross: 'any' }); c = shortest(ns[i], ns[i + 1], P0, null, 3000); }
+        if (!c) return null;
+        hs.push(...c);
+      }
+      let len = 0; for (const h of hs) len += eLen[h >> 1];
+      return { hs, exact: Math.abs(len - +m[2]) <= Math.max(15, 0.003 * len) };
+    }
+
     // encode/decode a route as a node list (for the library)
     function toNodes(hs) { const n = [hFrom(hs[0])]; for (const h of hs) n.push(hTo(h)); return n; }
     function fromNodes(ns) {
@@ -466,7 +542,7 @@
       return hs;
     }
 
-    return { N, lat, lon, profile, generate, evaluate, score, fits, misses, limits, rank, directions, coords, toNodes, fromNodes, snap, edgeSet, overlap, normOpts, nodeKind, barrier, hTo, hFrom, eW, wFlags, G };
+    return { N, lat, lon, profile, generate, evaluate, score, fits, misses, limits, rank, directions, coords, toNodes, fromNodes, toCode, fromCode, encPoly, decPoly, snap, edgeSet, overlap, normOpts, nodeKind, barrier, hTo, hFrom, eW, wFlags, G };
   }
 
   const api = { Engine, normOpts, hav };

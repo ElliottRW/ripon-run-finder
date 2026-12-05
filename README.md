@@ -37,11 +37,13 @@ Everything runs in the visitor's browser, so there's no server to keep running. 
 python3 tools/export_graph.py
 node tools/curated.js
 node tools/build_library.js
+node tools/catalogue.js
 ```
 
 - `export_graph.py` turns `osm/` into `site/data/graph.json`.
 - `curated.js` updates `site/data/curated.json` from `curated/`.
 - `build_library.js` takes about 6 minutes and writes `site/data/library.json`.
+- `catalogue.js` updates the run index, `site/data/catalogue.json`, and writes each run's number into `library.json` and `curated.json`. It only ever adds numbers. A run already in the index keeps its number, and runs that drop out of the library stay listed. Every run is stored as a code (its junction coordinates plus its length), so the index survives map rebuilds. Each run also keeps a simplified outline (`shape`). If a rebuild rules out a road or path a run uses, the run is retired rather than removed. `export_graph.py` writes the ruled-out roads and the reasons to `tools/ruled_out.json`, and `catalogue.js` uses it to record which stretch is affected and why. Avoided streets are listed there without their names. A retired run still opens from its number: it's drawn as it was, with the ruled-out stretch in red, and it can't be followed or downloaded. Never delete or regenerate `catalogue.json` from scratch, or the numbers people have saved will point at different runs.
 
 Outside town, routes never run along an A or B road (OSM trunk, primary or secondary) with no pavement recorded and a limit of 40 mph or more. After dark this applies to every class of road. Where no limit is recorded, it's taken as 30 mph if the same road is 30 mph at both ends of that stretch or it has street lights, and 60 mph otherwise (`fast_no_pavement`, `speed_guess` and `infer_speeds` in `tools/ripon_routes.py`).
 

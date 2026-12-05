@@ -1,5 +1,5 @@
 /* Background worker: loads the network and route library, answers queries, reports progress. */
-importScripts('engine.js?v=3');
+importScripts('engine.js?v=6');
 let E = null, LIB = [];
 
 async function fetchJSON(url, stage, share, base) {
@@ -20,13 +20,14 @@ async function init() {
   const t0 = Date.now();
   const G = await fetchJSON('data/graph.json?v=5', 'Loading the street map', 0.8, 0);
   E = RiponEngine.Engine(G);
-  const L = await fetchJSON('data/library.json?v=4', 'Loading ready-made runs', 0.2, 0.8);
+  const L = await fetchJSON('data/library.json?v=6', 'Loading ready-made runs', 0.2, 0.8);
   const dec = d => { const n = [d[0]]; for (let i = 1; i < d.length; i++) n.push(n[i - 1] + d[i]); return n; };
-  LIB = L.routes.map(dec).map(ns => E.fromNodes(ns)).filter(Boolean).map(hs => ({ hs, set: E.edgeSet(hs) }));
+  // each ready-made run carries its permanent number in the run index (data/catalogue.json)
+  LIB = L.routes.map((d, i) => ({ hs: E.fromNodes(dec(d)), no: (L.nos || [])[i] || 0 })).filter(r => r.hs).map(r => Object.assign(r, { set: E.edgeSet(r.hs) }));
   // hand-planned routes (the run club's, and the trail loops) go first, with their names
   try {
-    const C = await (await fetch('data/curated.json?v=4')).json();
-    C.forEach(c => { const hs = E.fromNodes(dec(c.d)); if (hs) LIB.unshift({ hs, set: E.edgeSet(hs), name: c.name }); });
+    const C = await (await fetch('data/curated.json?v=6')).json();
+    C.forEach(c => { const hs = E.fromNodes(dec(c.d)); if (hs) LIB.unshift({ hs, set: E.edgeSet(hs), name: c.name, no: c.no || 0 }); });
   } catch (e) {}
   let s = 90, n = -90, we = 180, ea = -180;
   for (let i = 0; i < E.N; i++) { if (E.lat[i] < s) s = E.lat[i]; if (E.lat[i] > n) n = E.lat[i]; if (E.lon[i] < we) we = E.lon[i]; if (E.lon[i] > ea) ea = E.lon[i]; }
@@ -40,9 +41,10 @@ function pack(r, P) {
   return {
     coords: c, cum: st.cum, len: st.len, lit: st.lit, tagged: st.tagged, unknown: st.unknown, unlit: st.unlit, off: st.off, green: st.green,
     country: st.country, paved: st.paved, fastLane: st.fastLane, main: st.main, rep: st.rep, stiles: st.stiles, gates: st.gates,
-    nLights: st.nLights, nZebra: st.nZebra, nUnc: st.nUnc, nFast: st.nFast, bearing: st.bearing, far: st.far,
+    nLights: st.nLights, nZebra: st.nZebra, nMarked: st.nMarked, nUnc: st.nUnc, nFast: st.nFast, bearing: st.bearing, far: st.far,
     walks: Object.entries(st.walks).filter(([, v]) => v > 300).sort((a, b) => b[1] - a[1]).map(([k]) => k),
-    cross, stileLL: stiles, dirs: E.directions(r.hs, st), source: r.source, name: r.name || ''
+    cross, stileLL: stiles, dirs: E.directions(r.hs, st), source: r.source, name: r.name || '',
+    no: r.no || numberOf(r.set || E.edgeSet(r.hs)), code: E.toCode(r.hs)
   };
 }
 
@@ -83,7 +85,7 @@ function query(q) {
     if (start === 0) {
       for (const r of LIB) {
         const st = E.evaluate(r.hs, P);
-        if (E.fits(r.hs, st, P, P.o.km)) lib.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name, ok: true });
+        if (E.fits(r.hs, st, P, P.o.km)) lib.push({ hs: r.hs, set: r.set, st, source: r.name ? 'curated' : 'library', name: r.name, no: r.no, ok: true });
       }
     }
     postMessage({ type: 'progress', stage: 'Checking ready-made runs', frac: 1, eta: 0 });
@@ -141,8 +143,48 @@ function packed(r, P) {
   return r.packed;
 }
 
+// a run planned on the spot that's the same as one in the index gets that run's number
+function numberOf(set) {
+  for (const r of LIB) if (r.no && E.overlap(r.set, set) >= 0.97) return r.no;
+  return 0;
+}
+
+// open one run by its index number or its code (from a saved link), on today's map
+let CAT = null;
+async function open(m) {
+  let hs = null, no = +m.no || 0, name = '', exact = true, retired = '';
+  if (no) {
+    const r = LIB.find(x => x.no === no);
+    if (r) { hs = r.hs; name = r.name || ''; }
+    else {
+      if (!CAT) CAT = await (await fetch('data/catalogue.json?v=2')).json();
+      const c = CAT.runs.find(x => x.no === no);
+      if (!c) return postMessage({ type: 'result', id: m.id, error: `There's no run No. ${no} in the index yet.` });
+      retired = c.retired || ''; name = c.name || '';
+      // a retired run is still shown, as it was, with the stretches now ruled out, but can't be followed
+      if (retired && c.shape) return postMessage({ type: 'result', id: m.id, retired: {
+        no, name, km: c.km, dir: c.dir, on: c.retiredOn, reason: retired, why: c.why || [], bad: c.bad || [], shape: E.decPoly(c.shape) } });
+      const d = !retired && E.fromCode(c.code);
+      if (d) { hs = d.hs; exact = d.exact; }
+    }
+    if (!hs) return postMessage({ type: 'result', id: m.id, error: `Run No. ${no} ${retired || 'no longer fits the map'}, so it has been retired.` });
+  } else {
+    const d = E.fromCode(m.code);
+    if (!d) return postMessage({ type: 'result', id: m.id, error: "That run link doesn't fit today's map. A road or path it used may now be ruled out." });
+    hs = d.hs; exact = d.exact;
+  }
+  const len = E.evaluate(hs, E.profile(m.opts)).len;
+  const P = E.profile(Object.assign({}, m.opts, { km: len / 1000 }));
+  const st = E.evaluate(hs, P);
+  const r = { hs, st, set: E.edgeSet(hs), source: 'saved', name, no, ok: true };
+  cur = null; clearTimeout(fillTimer);
+  postMessage({ type: 'result', id: m.id, sid: -1, opened: true, changed: !exact, done: true,
+    routes: [Object.assign(pack(r, P), { id: 'open' + (no || m.code.slice(0, 12)), ok: true, misses: [] })] });
+}
+
 onmessage = ev => {
   const m = ev.data;
   if (m.type === 'init') init().catch(e => postMessage({ type: 'error', error: String(e) }));
   if (m.type === 'query') { try { query(m); } catch (e) { postMessage({ type: 'result', id: m.id, error: String(e && e.stack || e) }); } }
+  if (m.type === 'open') open(m).catch(e => postMessage({ type: 'result', id: m.id, error: String(e && e.stack || e) }));
 };

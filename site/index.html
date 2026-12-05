@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=12">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -19,6 +19,7 @@
     <p class="sub">Loops from 2 to 15 km around Ripon, built from OpenStreetMap. Pick your filters and get a route to follow or load onto your watch.</p>
     <nav class="tabs" aria-label="Sections">
       <a href="#" id="tabFind" class="on" aria-current="page">Find a run</a>
+      <a href="#runs" id="tabRuns">All runs</a>
       <a href="#how" id="tabHow">How it works</a>
     </nav>
   </div>
@@ -28,7 +29,7 @@
   <h2>How it finds a run</h2>
   <ol>
     <li><b>The map.</b> It knows every street, lane and path within about 9.5 km of the Jack Laugher Leisure Centre, taken from OpenStreetMap in December 2026. That includes street lighting, speed limits, pavements, traffic lights and zebra crossings, stiles and gates, public footpaths and bridleways, and waymarked walks such as the Ripon Rowel. It leaves out private land, farm tracks with no public access and the paid-entry Fountains Abbey grounds. It never runs along an A or B road outside town where there's no pavement and the limit is 40 mph or more. That includes Boroughbridge Road past the racecourse, most of Studley Road out to Studley Roger, and the A61, A6108 and A168. The one exception is the first 200 m of Studley Road past the 30 mph limit, in daylight, where local runners say it's fine. That's how routes reach the Ripon Sanctuary Way footpath into Studley deer park. Where no speed limit is recorded, it assumes 30 mph if the road has street lights or is 30 mph on both sides, and 60 mph otherwise. Runs may still cross these roads.</li>
-    <li><b>Ready-made runs first.</b> About 600 loops from the leisure centre are planned in advance. They cover every half kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
+    <li><b>Ready-made runs first.</b> About 480 loops from the leisure centre are planned in advance. They cover every half kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
     <li><b>New runs when needed.</b> If fewer than four ready-made runs fit, or you start somewhere else, it plans new loops on the spot. It tries dozens of shapes in different directions: triangles, out-and-back loops and figure-of-eights. It adjusts each one until the distance is right, then keeps the best. The bar shows how many it has tried and roughly how long is left, usually 1 to 5 seconds.</li>
     <li><b>Ranking.</b> Each run is scored on how well it matches your filters: lighting, road crossings, surface, and how much of the route is run twice. Near-identical runs are dropped, so the list holds different options.</li>
     <li><b>More runs.</b> The first eight runs show straight away. The site then keeps looking in the background, turning its loop shapes to new compass directions, and adds each different run it finds to the end of the list. The runs are numbered along the top of the result, and a tick marks each one you've looked at. A new run must share less than 60% of its route with any run already in the list (measured on the shorter of the two), so it's never a repeat. It stops when a few tries in a row find nothing new, or at 60 runs. Each set of filters keeps its own list until you reload the page.</li>
@@ -44,8 +45,8 @@
     <dt>Road crossings</dt>
     <dd>
       <p>A crossing is counted whenever the run has to get across a <b>main road</b>: an A road, a B road or a town through-road (Harrogate Road, North Street, Bondgate and so on). Crossing quiet residential streets isn't counted.</p>
-      <p>It works out which pavement you'd be on. At every junction it looks at which main roads you'd have to cross to get from the pavement you arrive on to the one you leave on. Then it picks the side of the road for the whole run that needs the fewest, safest crossings. Traffic lights, a zebra or a marked crossing point within 40 m of where you cross count as a crossing point. A road of 50 mph or more with no crossing point counts as a fast road.</p>
-      <p>Crossings in the first and last 400 m, such as Bondgate outside the leisure centre, are listed but don't count against the filter.</p>
+      <p>It works out which pavement you'd be on. At every junction it looks at which main roads you'd have to cross to get from the pavement you arrive on to the one you leave on. Then it picks the side of the road for the whole run that needs the fewest, safest crossings. Traffic lights, a zebra or a marked crossing point within 40 m of where you cross count as a crossing point. Zebras are favoured most, because traffic stops for you. Then come traffic lights, where you wait for the green man, then marked crossing points, where you wait for a gap. Crossing with no crossing point at all comes last. A road of 50 mph or more with no crossing point counts as a fast road.</p>
+      <p>Crossings in the first and last 400 m, such as Bondgate outside the leisure centre, are listed but don't count against the filter. Nor do zebras, anywhere on the run.</p>
       <p>On the map: <span class="ikey sig">🚦</span> traffic lights, <span class="ikey zeb"></span> a zebra crossing (traffic must stop), <span class="ikey mark"></span> a marked crossing point with no zebra or lights (wait for a gap), <span class="ikey unc">!</span> no crossing point, and <span class="ikey fast">!</span> no crossing point where traffic is fast.</p>
       <ul>
         <li><b>As few as possible:</b> never a fast road with no crossing point. Up to 4 crossings, 2 of them with no crossing point, on runs up to 8 km, rising to 8 (4 with no crossing point) at 15 km.</li>
@@ -67,6 +68,14 @@
     <dd>Ready-made runs start at the leisure centre's north entrance. Any other start, including one you tap on the map, is planned on the spot.</dd>
   </dl>
 
+  <h2>Coming back to a run</h2>
+  <ul>
+    <li>Every run in the ready-made set has a number, shown under its title (for example <i>No. 57</i>). The <i>All runs</i> tab lists them all, and <i>Go to No.</i> opens one. A run keeps its number for good: when the map data or the planner is updated, new runs get new numbers and old ones are never renumbered or reused.</li>
+    <li><i>Share link</i> gives a link straight to the run. Runs planned on the spot that aren't in the index still get a link: it holds the run's turning points, so it keeps working after updates too.</li>
+    <li><i>Save</i> keeps a run in the list at the top of <i>All runs</i>, on this phone only.</li>
+    <li>If a road a run used is later ruled out for safety, the run is retired. Its number and link still open it: it's shown as it was, with the ruled-out stretch in red and the reason. It can't be followed or downloaded, and <i>Find a similar run</i> looks for one of the same length, heading the same way.</li>
+  </ul>
+
   <h2>Good to know</h2>
   <ul>
     <li>The map data is recorded by volunteers. Lighting, path access and crossings can be missing or out of date, so check a new route in daylight first and follow local signs.</li>
@@ -75,6 +84,37 @@
     <li>On a country lane with no pavement, run on the right, facing oncoming traffic, and in single file (Highway Code rule 2). Take extra care on bends.</li>
   </ul>
   <p><a href="#" class="back">Back to finding a run</a></p>
+</article>
+
+<article id="runsPanel" class="wrap idx" hidden>
+  <h2>All runs</h2>
+  <p class="sub">Every ready-made and hand-checked run has a permanent number. A run keeps its number for good, even when the map data or the route planner changes, so you can always come back to it. Tap a run to open it on the map.</p>
+  <section id="savedWrap" hidden>
+    <h3>Saved on this phone</h3>
+    <ul id="savedList" class="idxlist"></ul>
+  </section>
+  <form id="idxFilters" class="idxf" autocomplete="off">
+    <label>Distance
+      <select name="idxKm"><option value="any">Any</option><option value="2-4">2 to 4 km</option><option value="4-6">4 to 6 km</option><option value="6-8">6 to 8 km</option><option value="8-10">8 to 10 km</option><option value="10-12">10 to 12 km</option><option value="12-16">12 to 15 km</option></select>
+    </label>
+    <label>Heads
+      <select name="idxDir"><option value="any">Any way</option><option value="N">North</option><option value="NE">North-east</option><option value="E">East</option><option value="SE">South-east</option><option value="S">South</option><option value="SW">South-west</option><option value="W">West</option><option value="NW">North-west</option></select>
+    </label>
+    <label>Sort by
+      <select name="idxSort"><option value="no">Number</option><option value="km">Distance</option></select>
+    </label>
+    <label class="check"><input type="checkbox" name="idxNight"> <span>Good after dark</span></label>
+    <label class="check"><input type="checkbox" name="idxTrail"> <span>A third or more off-road</span></label>
+    <label class="check"><input type="checkbox" name="idxStiles"> <span>No stiles</span></label>
+    <span class="go2">
+      <label for="idxGo">Go to No.</label>
+      <input id="idxGo" type="number" min="1" inputmode="numeric">
+      <button type="submit" class="btn">Open</button>
+    </span>
+  </form>
+  <p id="idxCount" class="hint"></p>
+  <ul id="idxList" class="idxlist"></ul>
+  <details id="idxRetired" class="dirs" hidden><summary>Retired runs</summary><p class="hint">These used a road or path that has since been ruled out, usually for safety. You can still open them to see the route as it was, with the ruled-out stretch in red, but they can't be followed or downloaded. Their numbers are never reused.</p><ul id="idxRetiredList" class="idxlist"></ul></details>
 </article>
 
 <main class="wrap layout" id="find">
@@ -182,6 +222,7 @@
         <div class="title"><h2 id="rTitle">Run 1</h2><p id="rSub" class="sub"></p></div>
         <button type="button" id="next" class="nav" aria-label="Next run">›</button>
       </div>
+      <p class="opennote" id="openNote" hidden></p>
       <div class="runlist" id="runList"></div>
       <p class="runkey" id="runKey"></p>
       <div class="chips" id="chips"></div>
@@ -189,8 +230,11 @@
       <div class="actions">
         <button type="button" id="followBtn" class="btn accent">Follow this run</button>
         <button type="button" id="gpx" class="btn primary">Download GPX</button>
+        <button type="button" id="saveBtn" class="btn" aria-pressed="false">☆ Save</button>
+        <button type="button" id="linkBtn" class="btn">Share link</button>
+        <button type="button" id="similarBtn" class="btn primary" hidden>Find a similar run</button>
       </div>
-      <details class="dirs"><summary>Turn by turn</summary><ol id="dirs"></ol></details>
+      <details class="dirs" id="dirsBox"><summary>Turn by turn</summary><ol id="dirs"></ol></details>
     </div>
     <p id="empty" class="emptymsg" hidden></p>
   </section>
@@ -201,6 +245,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

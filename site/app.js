@@ -3,18 +3,25 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const form = $('filters'), go = $('go');
-  let ready = false, results = [], idx = 0, seen = new Set(), sid = 0, filling = false, qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
+  let ready = false, results = [], idx = 0, seen = new Set(), sid = 0, filling = false, opened = null, qid = 0, startLL = null, customStart = null, tapMode = false, pending = null;
 
-  // ---------- tabs: "Find a run" and "How it works"
-  function showTab() {
-    const how = location.hash === '#how';
-    $('howPanel').hidden = !how; $('find').hidden = how;
-    $('tabHow').classList.toggle('on', how); $('tabFind').classList.toggle('on', !how);
-    $('tabHow').toggleAttribute('aria-current', how); $('tabFind').toggleAttribute('aria-current', !how);
-    if (how) window.scrollTo(0, 0); else setTimeout(() => map.invalidateSize(), 0);
+  // ---------- tabs: "Find a run", "All runs" and "How it works". #run=57 or #r=<code> opens one run.
+  function linkTarget() {
+    let h = location.hash; try { h = decodeURIComponent(h); } catch (e) {}
+    const m = /^#run=(\d+)$/.exec(h), c = /^#r=([?-~]+\.\d+)$/.exec(h);
+    return m ? { no: +m[1] } : c ? { code: c[1] } : null;
   }
-  $('tabFind').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); showTab(); });
-  document.querySelector('#howPanel .back').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); showTab(); });
+  function showTab() {
+    const tab = location.hash === '#how' ? 'how' : location.hash === '#runs' ? 'runs' : 'find';
+    $('howPanel').hidden = tab !== 'how'; $('runsPanel').hidden = tab !== 'runs'; $('find').hidden = tab !== 'find';
+    for (const [id, t] of [['tabFind', 'find'], ['tabRuns', 'runs'], ['tabHow', 'how']]) { $(id).classList.toggle('on', tab === t); $(id).toggleAttribute('aria-current', tab === t); }
+    if (tab === 'runs') { window.scrollTo(0, 0); showIndex(); }
+    else if (tab === 'how') window.scrollTo(0, 0);
+    else { setTimeout(() => map.invalidateSize(), 0); const t = linkTarget(); if (t && ready) openRun(t); }
+  }
+  const toFind = e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); showTab(); };
+  $('tabFind').addEventListener('click', toFind);
+  document.querySelector('#howPanel .back').addEventListener('click', toFind);
   window.addEventListener('hashchange', showTab); window.addEventListener('popstate', showTab);
 
   // ---------- map
@@ -47,14 +54,14 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=13');
+  const worker = new Worker('worker.js?v=16');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
     if (m.type === 'ready') {
       ready = true; startLL = m.start; go.disabled = false; go.textContent = 'Find runs';
       map.setMaxBounds(L.latLngBounds(m.bounds).pad(0.15)); map.setMinZoom(11);
-      search();
+      const t = linkTarget(); if (t) openRun(t); else search();
     }
     // more runs found in the background: add them to the end without moving off the current run
     if (m.type === 'more' && m.sid === sid) {
@@ -65,7 +72,11 @@
     if (m.type === 'result' && m.id === qid) {
       busy(false); go.disabled = false;
       if (m.error) return showEmpty(m.error);
-      results = m.routes; sid = m.sid; filling = !m.done;
+      if (m.retired) return showRetired(m.retired);
+      results = m.routes; sid = m.sid; filling = !m.done; opened = m.opened ? { changed: m.changed } : null;
+      $('openNote').hidden = !opened;
+      if (opened) $('openNote').textContent = (results[0].no ? `Run No. ${results[0].no}, opened from its link. ` : 'Opened from a saved link. ') +
+        (m.changed ? "The map has changed since it was saved, so a short part of it may differ slightly. " : '') + 'Press Find runs to search again.';
       if (!results.length) return showEmpty(opts().night
         ? "No after-dark loop that long. At night runs keep to lit streets with pavements, and around Ripon those make loops of up to about 9.5 km (about 7 km with as few crossings as possible). Try a shorter distance, or run a shorter loop twice."
         : 'No loop matched all of those filters. Try a different distance or direction, or relax the road crossings or surface.');
@@ -75,7 +86,6 @@
       userAsked = false;
     }
   };
-  showTab();
   busy(true, 'Loading the street map', 0);
   worker.postMessage({ type: 'init' });
 
@@ -116,18 +126,59 @@
 
   function search() {
     if (!ready) return;
+    if (linkTarget()) history.replaceState(null, '', location.pathname + location.search);
     const v = $('start').value;
     if (v === 'map' && !customStart) { tapMode = true; $('tapHint').hidden = false; return; }
     const start = v === 'lc' ? 'lc' : v === 'map' ? customStart : v.split(',').map(Number);
     qid++; go.disabled = true; busy(true, 'Finding runs', 0);
     worker.postMessage({ type: 'query', id: qid, opts: opts(), start });
   }
+  function openRun(t) {
+    if (!ready) return;
+    qid++; go.disabled = true; busy(true, t.no ? `Opening run No. ${t.no}` : 'Opening the run', 0.5);
+    worker.postMessage(Object.assign({ type: 'open', id: qid, opts: opts() }, t));
+  }
 
   // ---------- results
   function showEmpty(msg) { $('card').hidden = true; layer.clearLayers(); const e = $('empty'); e.textContent = msg; e.hidden = false; }
   const km = m => (m / 1000).toFixed(1) + ' km';
   const pct = (a, b) => Math.round(100 * a / b) + '%';
+  // a retired run: drawn as it was, with the ruled-out stretches in red, and no way to follow or download it
+  let retiredRun = null;
+  function retiredMode(on) {
+    for (const id of ['followBtn', 'gpx', 'saveBtn', 'dirsBox', 'chips']) $(id).hidden = on;
+    for (const id of ['prev', 'next']) $(id).style.visibility = on ? 'hidden' : '';   // keep their space, so the title stays centred
+    $('similarBtn').hidden = !on;
+    $('card').classList.toggle('retired', on);
+  }
+  function showRetired(t) {
+    retiredRun = t; results = []; opened = { retired: true };
+    $('empty').hidden = true; layer.clearLayers(); retiredMode(true);
+    L.polyline(t.shape, { color: '#fff', weight: 9 }).addTo(layer);
+    L.polyline(t.shape, { color: '#9aa0a6', weight: 5, dashArray: '8 8' }).addTo(layer);
+    t.bad.forEach(([a, b]) => L.polyline(t.shape.slice(a, b + 1), { color: '#e0301e', weight: 7 }).addTo(layer));
+    pin(t.shape[0], '#16181d', 18).bindPopup('Start and finish').addTo(layer);
+    map.fitBounds(L.latLngBounds(t.shape).pad(0.08));
+    $('card').hidden = false;
+    $('rTitle').textContent = `Run No. ${t.no} · retired`;
+    $('rSub').textContent = [t.name ? t.name.replace(/^\d+ /, '') : '', `${t.km.toFixed(1)} km`, t.on ? `retired ${t.on}` : ''].filter(Boolean).join(' · ');
+    $('runList').hidden = true; $('runKey').textContent = '';
+    $('openNote').hidden = false;
+    $('openNote').textContent = "This run has been retired, so it can't be followed or downloaded. It's shown as it was, so you can still see it.";
+    const notes = t.why.length
+      ? t.why.map(w => [`Part of it is on ${w.road}: ${w.why}. That stretch is shown in red.`, true])
+      : [[`A road or path it used is no longer on the map${t.bad.length ? ' (shown in red)' : ''}.`, true]];
+    notes.push(['Find a similar run to get one of the same length, heading the same way, that keeps off it.', false]);
+    $('notes').innerHTML = notes.map(([x, w]) => `<li class="${w ? 'w' : ''}">${esc(x)}</li>`).join('');
+  }
+  $('similarBtn').onclick = () => {
+    const t = retiredRun; if (!t) return;
+    $('km').value = Math.max(2, Math.min(15, Math.round(t.km * 2) / 2)); $('dir').value = t.dir || 'any';
+    syncUI(); userAsked = true; search();
+  };
+
   function render() {
+    retiredMode(false); retiredRun = null;
     const r = results[idx], o = opts();
     runList(true);
     seen.add(r.id);
@@ -160,6 +211,8 @@
     const chips = [];
     chips.push(o.night ? [`Lit or town streets ${pct(r.lit, r.len)}`, r.unknown + r.unlit < 0.05 * r.len ? 'good' : ''] : [`Off-road ${pct(r.off, r.len)}`, '']);
     if (o.night) chips.push([`Lighting recorded ${pct(r.tagged, r.len)}`, '']);
+    const nz = mid.filter(c => c.kind === 'zeb').length;
+    if (nz) chips.push([nz === 1 ? '1 zebra crossing' : `${nz} zebra crossings`, 'good']);
     const nl = mid.filter(c => c.kind === 'sig').length;
     chips.push([nl === 1 ? '1 set of lights' : `${nl} sets of lights`, '']);
     chips.push([noLights ? `${noLights} crossing${noLights > 1 ? 's' : ''} with no crossing point` : 'Every crossing has a crossing point', noLights ? 'bad' : 'good']);
@@ -193,11 +246,15 @@
   // numbered list of every run for these filters; a tick marks ones already looked at
   function heading() {
     const r = results[idx];
-    $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : `Run ${idx + 1} of ${results.length}`;
-    $('rSub').textContent = (r.name ? `Run ${idx + 1} of ${results.length} · ` : '') + `${km(r.len)} · about ${fmtT(r.len)}`;
+    const num = r.no ? `No. ${r.no}` : '';
+    $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : opened ? (num ? `Run ${num}` : 'Saved run') : `Run ${idx + 1} of ${results.length}`;
+    $('rSub').textContent = [r.name && !opened ? `Run ${idx + 1} of ${results.length}` : '', r.name || !opened ? num : '', km(r.len), `about ${fmtT(r.len)}`].filter(Boolean).join(' · ');
     $('next').disabled = idx === results.length - 1;
+    const sv = isSaved(r); $('saveBtn').textContent = sv ? '★ Saved' : '☆ Save'; $('saveBtn').setAttribute('aria-pressed', sv);
   }
   function runList(follow) {
+    $('runList').hidden = !!opened;
+    if (opened) { $('runKey').textContent = ''; return; }
     $('runList').innerHTML = results.map((r, i) => {
       const was = seen.has(r.id) && i !== idx;
       return `<button type="button" class="rpill${i === idx ? ' cur' : ''}${was ? ' seen' : ''}" data-i="${i}" aria-label="Run ${i + 1}, ${km(r.len)}${was ? ', looked at' : ''}"${i === idx ? ' aria-current="true"' : ''}>${was ? '✓ ' : ''}${i + 1}</button>`;
@@ -210,6 +267,75 @@
       (nSeen ? ` · ✓ = looked at` : '');
   }
   $('runList').addEventListener('click', e => { const b = e.target.closest('.rpill'); if (b) { idx = +b.dataset.i; render(); } });
+  // ---------- coming back to a run: its number (runs in the index) or a link with its code (any run)
+  const runLink = r => location.origin + location.pathname + (r.no ? '#run=' + r.no : '#r=' + encodeURIComponent(r.code));
+  const savedKey = r => r.no ? 'n' + r.no : 'c' + r.code;
+  function savedList() { try { return JSON.parse(localStorage.getItem('rrf-saved') || '[]'); } catch (e) { return []; } }
+  function isSaved(r) { const k = savedKey(r); return savedList().some(x => x.k === k); }
+  function viaText(r) {   // the two longest named streets, paths or walks, for a label
+    const seg = {}; r.dirs.forEach(d => { const nm = d.txt.replace(/^.* onto /, '').replace(/^Start on /, ''); if (!/^(footpath|track|lane|Leisure centre)$/.test(nm)) seg[nm] = (seg[nm] || 0) + d.len; });
+    return Object.entries(seg).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0].replace(/, Fountains Abbey$/, '')).join(' and ');
+  }
+  $('saveBtn').onclick = () => {
+    const r = results[idx]; if (!r) return;
+    const k = savedKey(r); let list = savedList();
+    if (list.some(x => x.k === k)) list = list.filter(x => x.k !== k);
+    else list.unshift({ k, no: r.no || 0, code: r.code, km: +(r.len / 1000).toFixed(1), name: r.name ? r.name.replace(/^\d+ /, '') : '', via: viaText(r), at: new Date().toISOString().slice(0, 10) });
+    try { localStorage.setItem('rrf-saved', JSON.stringify(list)); } catch (e) {}
+    heading();
+  };
+  $('linkBtn').onclick = async () => {
+    const r = results[idx]; if (!r) return;
+    const url = runLink(r), title = r.no ? `Ripon run No. ${r.no}` : 'Ripon run';
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title, url }); return; }
+      await navigator.clipboard.writeText(url); $('linkBtn').textContent = 'Link copied';
+    } catch (e) { if (e && e.name === 'AbortError') return; window.prompt('Copy this link:', url); }
+    setTimeout(() => { $('linkBtn').textContent = 'Share link'; }, 2000);
+  };
+
+  // ---------- All runs: the numbered run index, plus runs saved on this phone
+  let CAT = null;
+  async function showIndex() {
+    renderSaved();
+    if (!CAT) {
+      $('idxCount').textContent = 'Loading the run index…';
+      try { CAT = (await (await fetch('data/catalogue.json?v=2')).json()).runs; } catch (e) { $('idxCount').textContent = 'Sorry, the run index could not be loaded.'; return; }
+    }
+    renderIndex();
+  }
+  function renderSaved() {
+    const list = savedList();
+    $('savedWrap').hidden = !list.length;
+    $('savedList').innerHTML = list.map(x => `<li><a href="${x.no ? '#run=' + x.no : '#r=' + encodeURIComponent(x.code)}" class="idxrow"><b>${x.no ? 'No. ' + x.no : 'Saved run'}</b><span>${x.km} km${x.name ? ' · ' + esc(x.name) : ''}${x.via ? ' · ' + esc(x.via) : ''}</span><small>saved ${x.at}</small></a><button type="button" class="unsave" data-k="${esc(x.k)}" aria-label="Remove from saved">✕</button></li>`).join('');
+  }
+  $('savedList').addEventListener('click', e => {
+    const b = e.target.closest('.unsave'); if (!b) return;
+    try { localStorage.setItem('rrf-saved', JSON.stringify(savedList().filter(x => x.k !== b.dataset.k))); } catch (er) {}
+    renderSaved();
+  });
+  const DIRNAME = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
+  function renderIndex() {
+    const f = $('idxFilters'), dist = f.elements.idxKm.value, dir = f.elements.idxDir.value;
+    const [lo, hi] = dist === 'any' ? [0, 99] : dist.split('-').map(Number);
+    const rows = CAT.filter(r => !r.retired && r.km >= lo && r.km < hi && (dir === 'any' || r.dir === dir) &&
+      (!f.elements.idxNight.checked || r.night) && (!f.elements.idxTrail.checked || r.off >= 33) && (!f.elements.idxStiles.checked || !r.stiles));
+    if (f.elements.idxSort.value === 'km') rows.sort((a, b) => a.km - b.km || a.no - b.no);
+    $('idxCount').textContent = `${rows.length} of ${CAT.filter(r => !r.retired).length} runs`;
+    $('idxList').innerHTML = rows.map(r => {
+      const tags = [r.night ? 'good after dark' : '', r.x.zeb ? (r.x.zeb === 1 ? '1 zebra' : r.x.zeb + ' zebras') : '', r.stiles ? (r.stiles === 1 ? '1 stile' : r.stiles + ' stiles') : ''].filter(Boolean);
+      return `<li><a href="#run=${r.no}" class="idxrow"><b>No. ${r.no}</b><span>${r.km.toFixed(1)} km · heads ${DIRNAME[r.dir]} · ${r.off}% off-road${r.name ? ' · ' + esc(r.name.replace(/^\d+ /, '')) : ''}</span><small>${esc(r.via.map(v => v.replace(/, Fountains Abbey$/, '')).join(' and '))}${tags.length ? ' · ' + tags.join(' · ') : ''}</small></a></li>`;
+    }).join('') || '<li class="none">No runs in the index match those filters.</li>';
+    const ret = CAT.filter(r => r.retired);
+    $('idxRetired').hidden = !ret.length;
+    $('idxRetiredList').innerHTML = ret.map(r => `<li><a href="#run=${r.no}" class="idxrow"><b>No. ${r.no}</b><span>${r.km ? r.km.toFixed(1) + ' km' : ''}${r.retiredOn ? ' · retired ' + r.retiredOn : ''}</span><small>${esc(r.retired)}</small></a></li>`).join('');
+  }
+  $('idxFilters').addEventListener('input', () => { if (CAT) renderIndex(); });
+  $('idxFilters').addEventListener('submit', e => {
+    e.preventDefault();
+    const n = +$('idxGo').value; if (n > 0) location.hash = '#run=' + n;
+  });
+
   $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
   $('next').onclick = () => { if (idx < results.length - 1) { idx++; render(); } };
   $('gpx').onclick = () => {
@@ -350,4 +476,5 @@
   $('fCentre').onclick = () => { if (!fol) return; fol.auto = true; $('fCentre').hidden = true; if (fol.ll) map.setView(fol.ll, Math.max(map.getZoom(), 16)); };
   map.on('dragstart', () => { if (fol) { fol.auto = false; $('fCentre').hidden = false; } });
   document.addEventListener('keydown', e => { if (fol && e.key === 'Escape') stopFollow(); });
+  showTab();   // last, once everything it uses is set up
 })();

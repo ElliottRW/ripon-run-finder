@@ -124,3 +124,23 @@ G = {'v': 1, 'built': '2026-12-04', 'start': [RR.START_LL[0], RR.START_LL[1]], '
 out = os.path.join(os.path.dirname(__file__), '..', 'site', 'data', 'graph.json')
 json.dump(G, open(out, 'w'), separators=(',', ':'))
 print('nodes', len(lat), 'ways', len(ways), 'edges', len(edges) // 3, 'busy nodes', len(busy), 'bytes', os.path.getsize(out))
+
+# Roads and paths left out of the map for safety (or at the run club's request), with the reason. The run index
+# (tools/catalogue.js) uses this to say why a run had to be retired. Avoided streets are listed without their names.
+ruled = []
+for w in M.ways:
+    t = w['tags']
+    if t.get('highway') not in RR.ROADS: continue
+    nd = [n for n in w['nodes'] if n in M.nodes]
+    if len(nd) < 2: continue
+    mid = M.ll(nd[len(nd) // 2]); built = M.built.has(mid)
+    nm = t.get('name') or t.get('ref') or 'an unnamed road'
+    if t.get('ref') and t.get('name'): nm = f"{t['name']} ({t['ref']})"
+    if RR.no_pavement(t, mid): nm, why = next((r['label'], r['why']) for r in RR.NO_PAVEMENT if r.get('ref') == t.get('ref'))
+    elif RR.fast_no_pavement(t, built, False) and not RR.run_ok(t, mid, False): why = f"no pavement and a {RR.speed_guess(t)} mph limit"
+    elif t.get('name') in RR.AVOID: nm, why = 'a street', 'left out at the run club\'s request'
+    else: continue
+    ruled.append({'road': nm, 'why': why, 'll': [[round(M.ll(n)[0], 5), round(M.ll(n)[1], 5)] for n in nd]})
+out2 = os.path.join(os.path.dirname(__file__), 'ruled_out.json')
+json.dump(ruled, open(out2, 'w'), separators=(',', ':'))
+print('ruled-out ways', len(ruled), 'bytes', os.path.getsize(out2))
