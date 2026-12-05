@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ripon Run Finder</title>
+<meta name="description" content="Find a running route in and around Ripon by distance, daylight or lit streets, road crossings and terrain.">
+<meta name="theme-color" content="#d90f5c">
+<link rel="preconnect" href="https://unpkg.com">
+<link rel="preconnect" href="https://tile.openstreetmap.org">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="style.css?v=2">
+<link rel="preload" href="data/graph.json?v=2" as="fetch" crossorigin>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Ripon Run Finder</h1>
+    <p class="sub">Loops from 2 to 15 km around Ripon, built from OpenStreetMap. Pick your filters and get a route to follow or load onto your watch.</p>
+  </div>
+</header>
+
+<main class="wrap layout">
+  <form id="filters" class="panel" autocomplete="off">
+    <div class="field">
+      <label for="km" class="lab">Distance <output id="kmOut">5 km</output></label>
+      <input id="km" type="range" min="2" max="15" step="0.5" value="5">
+      <div class="scale"><span>2</span><span>5</span><span>10</span><span>15 km</span></div>
+    </div>
+
+    <fieldset class="field">
+      <legend class="lab">When are you running?</legend>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="when" value="day" checked><span>Daylight</span></label>
+        <label><input type="radio" name="when" value="night"><span>After dark</span></label>
+      </div>
+      <p class="hint" id="nightHint" hidden>Lit streets and pavements only. No footpaths.</p>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend class="lab">Road crossings</legend>
+      <div class="seg three" role="radiogroup">
+        <label><input type="radio" name="cross" value="min"><span>As few as possible</span></label>
+        <label><input type="radio" name="cross" value="med" checked><span>A few is fine</span></label>
+        <label><input type="radio" name="cross" value="any"><span>Don't mind</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="field" id="surfaceSet">
+      <legend class="lab">Surface</legend>
+      <div class="seg three" role="radiogroup">
+        <label><input type="radio" name="surface" value="road"><span>Roads and pavements</span></label>
+        <label><input type="radio" name="surface" value="mixed" checked><span>A mix</span></label>
+        <label><input type="radio" name="surface" value="trail"><span>Trails please</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field">
+      <label for="dir" class="lab">Head towards</label>
+      <select id="dir">
+        <option value="any">Anywhere</option>
+        <option value="N">North (Ure Bank, North Stainley way)</option>
+        <option value="NE">North-east (Sharow, Hutton Conyers)</option>
+        <option value="E">East (racecourse, Copt Hewick)</option>
+        <option value="SE">South-east (Littlethorpe, the canal)</option>
+        <option value="S">South (Bishop Monkton way)</option>
+        <option value="SW">South-west (Hell Wath, Whitcliffe)</option>
+        <option value="W">West (Studley Royal, Fountains)</option>
+        <option value="NW">North-west (Clotherholme, Aislabie Walk)</option>
+      </select>
+    </div>
+
+    <details class="field more">
+      <summary>More options</summary>
+      <label class="check"><input type="checkbox" id="stiles"> <span>Avoid stiles and steps <small>(easier with a buggy or dog)</small></span></label>
+      <label class="check"><input type="checkbox" id="quiet"> <span>Keep off main roads where possible</span></label>
+      <label for="start" class="lab sm">Start and finish</label>
+      <select id="start">
+        <option value="lc">Jack Laugher Leisure Centre (north entrance)</option>
+        <option value="54.13631,-1.52371">Market Place</option>
+        <option value="54.13513,-1.51723">Ripon Cathedral</option>
+        <option value="54.13533,-1.52857">Spa Gardens</option>
+        <option value="map">Tap the map to choose</option>
+      </select>
+      <label for="pace" class="lab sm">Your pace</label>
+      <select id="pace">
+        <option value="270">4:30 /km</option><option value="300">5:00 /km</option><option value="330">5:30 /km</option>
+        <option value="360" selected>6:00 /km</option><option value="390">6:30 /km</option><option value="420">7:00 /km</option>
+        <option value="480">8:00 /km</option><option value="600">10:00 /km (walking pace)</option>
+      </select>
+    </details>
+
+    <button type="submit" id="go" class="go" disabled>Loading…</button>
+  </form>
+
+  <section class="results">
+    <div class="mapwrap">
+      <div id="map" aria-label="Map of the route"></div>
+      <div id="busy" class="busy" hidden>
+        <div class="busybox">
+          <div class="spin" aria-hidden="true"></div>
+          <div class="btext"><b id="busyStage">Loading</b><span id="busyEta"></span></div>
+          <div class="bar"><i id="busyBar"></i></div>
+        </div>
+      </div>
+      <div id="tapHint" class="taphint" hidden>Tap the map where you want to start</div>
+    </div>
+
+    <div id="card" class="card" hidden>
+      <div class="cardhead">
+        <button type="button" id="prev" class="nav" aria-label="Previous run">‹</button>
+        <div class="title"><h2 id="rTitle">Run 1</h2><p id="rSub" class="sub"></p></div>
+        <button type="button" id="next" class="nav" aria-label="Next run">›</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <ul class="notes" id="notes"></ul>
+      <div class="actions">
+        <button type="button" id="gpx" class="btn primary">Download GPX</button>
+        <button type="button" id="fresh" class="btn">Find different runs</button>
+      </div>
+      <details class="dirs"><summary>Turn by turn</summary><ol id="dirs"></ol></details>
+    </div>
+    <p id="empty" class="emptymsg" hidden></p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Routes are planned from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data (© OpenStreetMap contributors, ODbL), downloaded December 2026. Street lighting and path access are volunteer-recorded and can be incomplete or out of date. Check an unfamiliar route in daylight first, follow local signs, and take care crossing roads.</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>

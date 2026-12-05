@@ -1,0 +1,58 @@
+[
+ {
+  "name": "Studley Royal Deer Park loop",
+  "mode": "trail",
+  "km": 11.66,
+  "files": "trail/studley-royal-deer-park-loop",
+  "summary": "Studley Royal Deer Park loop: 11.66 km, about 70 min at 6:00/km\n  off-road 70% (paths with no public-access tag: 0 m), countryside 75%, lanes without pavement 80 m\n  crossings of main roads: Southgate (start/finish) (no lights) at 0.2 km, Knaresborough Road (start/finish) (no lights) at 0.2 km, Harrogate Road (turning across) (no lights) at 0.8 km, Bondgate (turning across) (start/finish) (no lights) at 11.2 km, Dallamires Lane (turning across) (start/finish) (no lights) at 11.6 km\n  stiles: 2\n  waymarked walks used: Ripon to Fountains Abbey Walk, Fountains Abbey; Ripon Sanctuary Way; The Seven Bridges Valley Walk, Fountains Abbey; Fountains Abbey Estate Boundary Walk; Fountains Abbey Ancient Trees Walk; Hell Wath Nature Trail, Fountains Abbey; Studley Royal Deer Park Walk, Fountains Abbey"
+ },
+ {
+  "name": "River Ure loop",
+  "mode": "trail",
+  "km": 12.47,
+  "files": "trail/river-ure-loop",
+  "summary": "River Ure loop: 12.47 km, about 75 min at 6:00/km\n  off-road 70% (paths with no public-access tag: 1810 m), countryside 76%, lanes without pavement 100 m\n  crossings of main roads: Boroughbridge Road (no lights, fast road) at 4.6 km, North Road (no lights) at 8.0 km, Magdalen's Road (turning across) (no lights) at 8.0 km, 23462900 (no lights) at 10.6 km, Coltsgate Hill (no lights) at 10.8 km, Stonebridgegate (no lights) at 11.3 km, St. Marygate (turning across) (lights) at 11.3 km, Bondgate Green (turning across) (start/finish) (no lights) at 12.0 km, Dallamires Lane (turning across) (start/finish) (no lights) at 12.4 km\n  waymarked walks used: Ripon Rowel Walk"
+ },
+ {
+  "name": "Aislabie Walk and Clotherholme",
+  "mode": "trail",
+  "km": 15.33,
+  "files": "trail/aislabie-walk-and-clotherholme",
+  "summary": "Aislabie Walk and Clotherholme: 15.33 km, about 92 min at 6:00/km\n  off-road 57% (paths with no public-access tag: 0 m), countryside 68%, lanes without pavement 629 m\n  crossings of main roads: Southgate (start/finish) (no lights) at 0.2 km, Knaresborough Road (start/finish) (no lights) at 0.2 km, Harrogate Road (turning across) (no lights) at 0.8 km, B6265 (no lights, fast road) at 4.8 km, Galphay Lane (turning across) (no lights) at 7.2 km, Studley Road (turning across) (no lights) at 13.0 km, Mallorie Park Drive (turning across) (no lights) at 13.4 km, Harrogate Road (turning across) (no lights) at 14.3 km, Bondgate (turning across) (start/finish) (no lights) at 14.9 km, Dallamires Lane (turning across) (start/finish) (no lights) at 15.3 km\n  waymarked walks used: Aislabie Walk; Ripon to Fountains Abbey Walk, Fountains Abbey; Ripon Sanctuary Way; Fountains Abbey Ancient Trees Walk"
+ },
+ {
+  "name": "1 Locker Lane 5K",
+  "mode": "club",
+  "km": 5.0,
+  "files": "club/1-locker-lane-5k",
+  "summary": "Recommended. 93% tagged lit. Grove Close signal crossing twice."
+ },
+ {
+  "name": "2 Grove Lane Loop",
+  "mode": "club",
+  "km": 4.97,
+  "files": "club/2-grove-lane-loop",
+  "summary": "80% tagged lit. Grove Close and Moorside lights."
+ },
+ {
+  "name": "3 Moorside Lollipop",
+  "mode": "club",
+  "km": 5.07,
+  "files": "club/3-moorside-lollipop",
+  "summary": "74% tagged lit. Moorside lights both ways."
+ },
+ {
+  "name": "4 Cathedral and Gallows Hill",
+  "mode": "club",
+  "km": 5.04,
+  "files": "club/4-cathedral-and-gallows-hill",
+  "summary": "70% tagged lit. No lights; uncontrolled crossings of Bondgate Green at 0.6 and 2.7 km."
+ },
+ {
+  "name": "5 Mallorie Park and Clotherholme",
+  "mode": "club",
+  "km": 5.34,
+  "files": "club/5-mallorie-park-and-clotherholme",
+  "summary": "5.34 km, 28% tagged lit, north-west; 1 set of lights + 2 crossings without lights. Recce after dark first."
+ }
+]

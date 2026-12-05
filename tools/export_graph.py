@@ -1,0 +1,102 @@
+"""Export the Ripon street/path network as compact JSON for the website (site/data/graph.json)."""
+import json, os, sys, math
+sys.path.insert(0, os.path.dirname(__file__))
+import ripon_routes as RR
+
+M = RR.Map()
+club = RR.Network(M, 'club')
+trail = RR.Network(M, 'trail')
+
+def key(w): return w['id']
+cw = {w['id']: w for w in club.winfo if w['id'] > 0}
+tw = {w['id']: w for w in trail.winfo if w['id'] > 0}
+CLS = ['trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'footway', 'path', 'track',
+       'bridleway', 'cycleway', 'pedestrian', 'steps', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']
+TK = ['pavement', 'trail', 'town path', 'path?', 'main road', 'town road', 'fast lane', 'lane', 'service', 'quiet road', 'quiet lane', 'residential']
+LIGHT = ['lit', 'unknown', 'unlit']
+rids = {}; names = []; walks = []
+def rid_of(t, osmid):
+    k = t.get('name') or t.get('ref') or f'w{osmid}'
+    if k not in rids: rids[k] = len(rids); names.append(t.get('name') or t.get('ref') or '')
+    return rids[k]
+def walk_idx(w):
+    if not w: return -1
+    if w not in walks: walks.append(w)
+    return walks.index(w)
+
+node_idx = {}; lat = []; lon = []
+def nid(n):
+    if n not in node_idx:
+        node_idx[n] = len(lat); p = M.ll(n); lat.append(round(p[0] * 1e6)); lon.append(round(p[1] * 1e6))
+    return node_idx[n]
+
+S = -1
+nid(S)                       # node 0 = start point
+ways = []; edges = []
+seen_way = set()
+for w in M.ways:
+    if w['id'] not in cw and w['id'] not in tw: continue
+    W = tw.get(w['id']) or cw.get(w['id'])
+    t = W['tags']
+    nd = [n for n in w['nodes'] if n in M.nodes]
+    wi = len(ways)
+    tk = tw[w['id']]['kind'] if w['id'] in tw else None
+    flags = 0
+    if w['id'] in cw: flags |= 1                        # usable in club (night/road) network
+    if t.get('lit') == 'yes': flags |= 2
+    if W['green']: flags |= 4
+    if W['built']: flags |= 8
+    if t['highway'] in RR.FOOT and t.get('footway') not in ('sidewalk', 'crossing'): flags |= 16   # off-road path
+    if t.get('surface') in ('asphalt', 'paved', 'concrete', 'paving_stones', 'sett') or (t['highway'] not in RR.FOOT): flags |= 32  # paved (roads assumed paved)
+    ways.append([rid_of(t, w['id']), CLS.index(t['highway']) if t['highway'] in CLS else 7, TK.index(tk) if tk else -1,
+                 LIGHT.index(W['light']), flags, walk_idx(t.get('_walk'))])
+    for a, b in zip(nd, nd[1:]):
+        edges += [nid(a), nid(b), wi]
+# start link (leisure centre access road)
+g = RR.PREFS['start']['gate_node']
+ways.append([rid_of({'name': 'Leisure centre'}, -1), 7, TK.index('service'), 0, 1 | 2 | 8 | 32, -1])
+edges += [0, nid(g), len(ways) - 1]
+
+# node features: crossings, barriers, busy roads present at the node
+sig = []; zebra = []; stile = []; gate = []
+busy = {}
+BUSYC = {'trunk': 0, 'primary': 1, 'secondary': 2, 'tertiary': 3, 'trunk_link': 0, 'primary_link': 1, 'secondary_link': 2, 'tertiary_link': 3}
+# how many edges of each main road meet at each node (1 = road ends here, 2+ = passes through)
+from collections import defaultdict
+road_deg = defaultdict(dict)
+for w in M.ways:
+    t = w['tags']
+    if t.get('highway') not in BUSYC: continue
+    nd = [n for n in w['nodes'] if n in M.nodes]
+    nm = t.get('name') or t.get('ref') or str(w['id'])
+    for i, n in enumerate(nd):
+        c = (1 if i > 0 else 0) + (1 if i < len(nd) - 1 else 0)
+        k = (nm, t['highway'], RR.mph(t))
+        road_deg[n][k] = road_deg[n].get(k, 0) + c
+road_deg = {n: [(k[0], k[1], k[2], v) for k, v in d.items()] for n, d in road_deg.items()}
+for n, i in node_idx.items():
+    if n < 0: continue
+    t = M.nodes[n].get('tags', {})
+    if t.get('highway') == 'traffic_signals' or t.get('crossing') == 'traffic_signals' or t.get('crossing:signals') == 'yes': sig.append(i)
+    elif t.get('crossing') in ('zebra', 'marked', 'uncontrolled') or t.get('crossing_ref') == 'zebra': zebra.append(i)
+    if t.get('barrier') == 'stile': stile.append(i)
+    elif t.get('barrier') in ('gate', 'kissing_gate', 'swing_gate'): gate.append(i)
+    rs = []
+    for nm, cls, sp, dg in road_deg.get(n, ()):
+        if cls in BUSYC:
+            k = nm if not nm.isdigit() else f'w{nm}'
+            if k not in rids: rids[k] = len(rids); names.append('' if nm.isdigit() else nm)
+            fast = 1 if ((cls in ('trunk', 'primary', 'trunk_link', 'primary_link') and (sp or 60) > 30) or (sp or 30) >= 50) else 0
+            rs.append([rids[k], BUSYC[cls], fast, min(dg, 2)])   # dg 1 = the road ends here (a side-road mouth), 2 = it runs through
+    if rs: busy[i] = rs
+
+def delta(a):
+    out = [a[0]]
+    for x, y in zip(a, a[1:]): out.append(y - x)
+    return out
+G = {'v': 1, 'built': '2026-12-04', 'start': [RR.START_LL[0], RR.START_LL[1]], 'lat': delta(lat), 'lon': delta(lon), 'edges': edges, 'ways': ways,
+     'names': names, 'walks': walks, 'cls': CLS, 'tk': TK, 'sig': sig, 'zebra': zebra, 'stile': stile, 'gate': gate,
+     'busy': [[i] + sum(v, []) for i, v in busy.items()]}
+out = os.path.join(os.path.dirname(__file__), '..', 'site', 'data', 'graph.json')
+json.dump(G, open(out, 'w'), separators=(',', ':'))
+print('nodes', len(lat), 'ways', len(ways), 'edges', len(edges) // 3, 'busy nodes', len(busy), 'bytes', os.path.getsize(out))

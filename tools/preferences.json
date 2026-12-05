@@ -1,0 +1,111 @@
+{
+  "start": {
+    "name": "Jack Laugher Leisure Centre, north entrance",
+    "lat": 54.129058,
+    "lon": -1.519494,
+    "gate_node": 3393657969,
+    "note": "Where the run club meets (mean start of 11 club GPS runs, spread 23 m). The access road joins Dallamires Lane at gate_node."
+  },
+  "avoid_streets": [],
+  "modes": {
+    "club": {
+      "about": "Run club, after dark: lit streets, road pavements only (no footpaths), fewest crossing stops, 4.95-5.2 km at 6:00/km",
+      "km": [
+        4.95,
+        5.2
+      ],
+      "pace_s_per_km": 360
+    },
+    "trail": {
+      "about": "Own runs in daylight: footpaths and bridleways welcome (public rights of way, permissive paths, waymarked walks), quiet lanes, 10-15 km",
+      "km": [
+        10,
+        15.5
+      ],
+      "pace_s_per_km": 360
+    }
+  },
+  "landmarks": {
+    "Studley Roger": [
+      54.1305,
+      -1.555
+    ],
+    "Studley deer park": [
+      54.1165,
+      -1.572
+    ],
+    "Hell Wath": [
+      54.1215,
+      -1.542
+    ],
+    "Whitcliffe": [
+      54.113,
+      -1.54
+    ],
+    "Littlethorpe": [
+      54.1095,
+      -1.5095
+    ],
+    "Bishop Monkton": [
+      54.089,
+      -1.498
+    ],
+    "Westwick": [
+      54.101,
+      -1.47
+    ],
+    "Markington": [
+      54.084,
+      -1.552
+    ],
+    "Sharow": [
+      54.138,
+      -1.495
+    ],
+    "Copt Hewick": [
+      54.127,
+      -1.465
+    ],
+    "Hutton Conyers": [
+      54.153,
+      -1.499
+    ],
+    "Ure north": [
+      54.152,
+      -1.525
+    ],
+    "Ripon racecourse": [
+      54.122,
+      -1.496
+    ],
+    "Fishergreen": [
+      54.1365,
+      -1.51
+    ],
+    "Galphay Lane": [
+      54.145,
+      -1.58
+    ],
+    "North Stainley": [
+      54.178,
+      -1.57
+    ],
+    "Bishopton": [
+      54.136,
+      -1.545
+    ],
+    "Market Place": [
+      54.1363,
+      -1.5237
+    ],
+    "Cathedral": [
+      54.135,
+      -1.517
+    ],
+    "Grove Close lights": [
+      54.12667,
+      -1.52712
+    ]
+  },
+  "avoid_streets_note": "Extra streets to leave out go in tools/avoid_streets.local.json, which is kept off GitHub."
+}
