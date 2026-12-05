@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=15">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -72,6 +72,7 @@
   <ul>
     <li>Every run in the ready-made set has a number, shown under its title (for example <i>No. 57</i>). The <i>All runs</i> tab lists them all, and <i>Go to No.</i> opens one. A run keeps its number for good: when the map data or the planner is updated, new runs get new numbers and old ones are never renumbered or reused.</li>
     <li><i>Share link</i> gives a link straight to the run. Runs planned on the spot that aren't in the index still get a link: it holds the run's turning points, so it keeps working after updates too.</li>
+    <li>Runs that are also on Strava show <i>Open on Strava</i>. That opens the same run as a public Strava route. Strava asks you to log in (a free account is fine), and then you can save it to your own routes and send it to your watch. <i>All runs</i> tags them "on Strava" and can show just those. Any run can still go onto Strava by hand: <i>Download GPX</i>, then on the Strava website use <i>Upload GPX</i> in the route builder.</li>
     <li><i>Save</i> keeps a run in the list at the top of <i>All runs</i>. That list lives in this browser on this phone only: private or incognito tabs forget it when closed, and iPhone Safari may clear it if you don't open the site for a week. <i>Copy my saved runs</i> makes a single link that brings the whole list back anywhere, and a run's number always works.</li>
     <li>If a road a run used is later ruled out for safety, the run is retired. Its number and link still open it: it's shown as it was, with the ruled-out stretch in red and the reason. It can't be followed or downloaded, and <i>Find a similar run</i> looks for one of the same length, heading the same way.</li>
   </ul>
@@ -111,6 +112,7 @@
     <label class="check"><input type="checkbox" name="idxNight"> <span>Good after dark</span></label>
     <label class="check"><input type="checkbox" name="idxTrail"> <span>A third or more off-road</span></label>
     <label class="check"><input type="checkbox" name="idxStiles"> <span>No stiles</span></label>
+    <label class="check"><input type="checkbox" name="idxStrava"> <span>On Strava</span></label>
     <span class="go2">
       <label for="idxGo">Go to No.</label>
       <input id="idxGo" type="number" min="1" inputmode="numeric">
@@ -235,6 +237,7 @@
       <div class="actions">
         <button type="button" id="followBtn" class="btn accent">Follow this run</button>
         <button type="button" id="gpx" class="btn primary">Download GPX</button>
+        <a id="stravaLink" class="btn strava" href="#" target="_blank" rel="noopener" title="Opens the public Strava route (Strava asks you to log in to see the map)" hidden>Open on Strava</a>
         <button type="button" id="saveBtn" class="btn" aria-pressed="false">☆ Save</button>
         <button type="button" id="linkBtn" class="btn">Share link</button>
         <button type="button" id="similarBtn" class="btn primary" hidden>Find a similar run</button>
@@ -251,6 +254,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

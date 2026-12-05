@@ -147,7 +147,7 @@
   // a retired run: drawn as it was, with the ruled-out stretches in red, and no way to follow or download it
   let retiredRun = null;
   function retiredMode(on) {
-    for (const id of ['followBtn', 'gpx', 'saveBtn', 'dirsBox', 'chips']) $(id).hidden = on;
+    for (const id of ['followBtn', 'gpx', 'saveBtn', 'stravaLink', 'dirsBox', 'chips']) $(id).hidden = on;
     for (const id of ['prev', 'next']) $(id).style.visibility = on ? 'hidden' : '';   // keep their space, so the title stays centred
     $('similarBtn').hidden = !on;
     $('card').classList.toggle('retired', on);
@@ -251,6 +251,8 @@
     $('rTitle').textContent = r.name ? r.name.replace(/^\d+ /, '') : opened ? (num ? `Run ${num}` : 'Saved run') : `Run ${idx + 1} of ${results.length}`;
     $('rSub').textContent = [r.name && !opened ? `Run ${idx + 1} of ${results.length}` : '', r.name || !opened ? num : '', km(r.len), `about ${fmtT(r.len)}`].filter(Boolean).join(' · ');
     $('next').disabled = idx === results.length - 1;
+    const sid = r.no && STRAVA[r.no];
+    $('stravaLink').hidden = !sid; if (sid) $('stravaLink').href = 'https://www.strava.com/routes/' + sid;
     const sv = isSaved(r); $('saveBtn').textContent = sv ? '★ Saved' : '☆ Save'; $('saveBtn').setAttribute('aria-pressed', sv);
   }
   function runList(follow) {
@@ -268,6 +270,10 @@
       (nSeen ? ` · ✓ = looked at` : '');
   }
   $('runList').addEventListener('click', e => { const b = e.target.closest('.rpill'); if (b) { idx = +b.dataset.i; render(); } });
+  // ---------- runs that are also on Strava, as public routes: run number -> Strava route id
+  let STRAVA = {};
+  fetch('data/strava.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { routes: {} }).then(j => { STRAVA = j.routes || {}; if (results[idx]) heading(); if (CAT && !$('runsPanel').hidden) renderIndex(); }).catch(() => {});
+
   // ---------- coming back to a run: its number (runs in the index) or a link with its code (any run)
   const runLink = r => location.origin + location.pathname + (r.no ? '#run=' + r.no : '#r=' + encodeURIComponent(r.code));
   const savedKey = r => r.no ? 'n' + r.no : 'c' + r.code;
@@ -367,11 +373,12 @@
     const f = $('idxFilters'), dist = f.elements.idxKm.value, dir = f.elements.idxDir.value;
     const [lo, hi] = dist === 'any' ? [0, 99] : dist.split('-').map(Number);
     const rows = CAT.filter(r => !r.retired && r.km >= lo && r.km < hi && (dir === 'any' || r.dir === dir) &&
-      (!f.elements.idxNight.checked || r.night) && (!f.elements.idxTrail.checked || r.off >= 33) && (!f.elements.idxStiles.checked || !r.stiles));
+      (!f.elements.idxNight.checked || r.night) && (!f.elements.idxTrail.checked || r.off >= 33) && (!f.elements.idxStiles.checked || !r.stiles) &&
+      (!f.elements.idxStrava.checked || STRAVA[r.no]));
     if (f.elements.idxSort.value === 'km') rows.sort((a, b) => a.km - b.km || a.no - b.no);
     $('idxCount').textContent = `${rows.length} of ${CAT.filter(r => !r.retired).length} runs`;
     $('idxList').innerHTML = rows.map(r => {
-      const tags = [r.night ? 'good after dark' : '', r.x.zeb ? (r.x.zeb === 1 ? '1 zebra' : r.x.zeb + ' zebras') : '', r.stiles ? (r.stiles === 1 ? '1 stile' : r.stiles + ' stiles') : ''].filter(Boolean);
+      const tags = [STRAVA[r.no] ? 'on Strava' : '', r.night ? 'good after dark' : '', r.x.zeb ? (r.x.zeb === 1 ? '1 zebra' : r.x.zeb + ' zebras') : '', r.stiles ? (r.stiles === 1 ? '1 stile' : r.stiles + ' stiles') : ''].filter(Boolean);
       return `<li><a href="#run=${r.no}" class="idxrow"><b>No. ${r.no}</b><span>${r.km.toFixed(1)} km · heads ${DIRNAME[r.dir]} · ${r.off}% off-road${r.name ? ' · ' + esc(r.name.replace(/^\d+ /, '')) : ''}</span><small>${esc(r.via.map(v => v.replace(/, Fountains Abbey$/, '')).join(' and '))}${tags.length ? ' · ' + tags.join(' · ') : ''}</small></a></li>`;
     }).join('') || '<li class="none">No runs in the index match those filters.</li>';
     const ret = CAT.filter(r => r.retired);
@@ -386,13 +393,24 @@
 
   $('prev').onclick = () => { if (idx > 0) { idx--; render(); } };
   $('next').onclick = () => { if (idx < results.length - 1) { idx++; render(); } };
-  $('gpx').onclick = () => {
-    const r = results[idx], name = `Ripon ${km(r.len)} run`;
+  // GPX for a run: named with its number, marked as a running route (so Strava picks "Run" by itself),
+  // with a link back to the run on this site
+  const xmlEsc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  function gpxFor(r) {
+    const label = r.name ? r.name.replace(/^\d+ /, '') : '';
+    const name = r.no ? `Ripon Run Finder No. ${r.no}${label ? ' - ' + label : ''}` : `Ripon Run Finder ${km(r.len)} run`;
+    const desc = `${km(r.len)} loop planned by Ripon Run Finder. Open it again: ${runLink(r)}`;
     const pts = r.coords.map(p => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"/>`).join('');
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ripon Run Finder" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${name}</name></metadata><trk><name>${name}</name><trkseg>${pts}</trkseg></trk></gpx>\n`;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
-    a.download = `ripon-${(r.len / 1000).toFixed(1)}km-run.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-  };
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ripon Run Finder" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${xmlEsc(name)}</name><desc>${xmlEsc(desc)}</desc></metadata><trk><name>${xmlEsc(name)}</name><desc>${xmlEsc(desc)}</desc><type>running</type><trkseg>${pts}</trkseg></trk></gpx>\n`;
+    return { xml, file: r.no ? `ripon-run-${r.no}.gpx` : `ripon-${(r.len / 1000).toFixed(1)}km-run.gpx` };
+  }
+  function downloadGpx(r) {
+    const g = gpxFor(r);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g.xml], { type: 'application/gpx+xml' }));
+    a.download = g.file; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    return g.file;
+  }
+  $('gpx').onclick = () => { if (results[idx]) downloadGpx(results[idx]); };
 
   // ---------- follow this run: live position on the route, next turn and progress.
   // The location is only used here in the page; nothing is saved or sent.
