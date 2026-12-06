@@ -20,7 +20,7 @@ async function init() {
   const t0 = Date.now();
   const G = await fetchJSON('data/graph.json?v=5', 'Loading the street map', 0.8, 0);
   E = RiponEngine.Engine(G);
-  const L = await fetchJSON('data/library.json?v=6', 'Loading ready-made runs', 0.2, 0.8);
+  const L = await fetchJSON('data/library.json?v=7', 'Loading ready-made runs', 0.2, 0.8);
   const dec = d => { const n = [d[0]]; for (let i = 1; i < d.length; i++) n.push(n[i - 1] + d[i]); return n; };
   // each ready-made run carries its permanent number in the run index (data/catalogue.json)
   LIB = L.routes.map((d, i) => ({ hs: E.fromNodes(dec(d)), no: (L.nos || [])[i] || 0 })).filter(r => r.hs).map(r => Object.assign(r, { set: E.edgeSet(r.hs) }));
@@ -157,7 +157,7 @@ async function open(m) {
     const r = LIB.find(x => x.no === no);
     if (r) { hs = r.hs; name = r.name || ''; }
     else {
-      if (!CAT) CAT = await (await fetch('data/catalogue.json?v=2')).json();
+      if (!CAT) CAT = await (await fetch('data/catalogue.json?v=3')).json();
       const c = CAT.runs.find(x => x.no === no);
       if (!c) return postMessage({ type: 'result', id: m.id, error: `There's no run No. ${no} in the index yet.` });
       retired = c.retired || ''; name = c.name || '';

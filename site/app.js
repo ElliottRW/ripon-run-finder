@@ -328,7 +328,7 @@
   async function importSaved(h) {
     const items = h.slice('#saved='.length).split(',').map(x => { try { return decodeURIComponent(x); } catch (e) { return ''; } }).filter(Boolean);
     let list = savedList(), added = 0;
-    if (!CAT) { try { CAT = (await (await fetch('data/catalogue.json?v=2')).json()).runs; } catch (e) {} }
+    if (!CAT) { try { CAT = (await (await fetch('data/catalogue.json?v=3')).json()).runs; } catch (e) {} }
     const today = new Date().toISOString().slice(0, 10);
     for (const it of items) {
       let x;
@@ -354,7 +354,7 @@
     renderSaved();
     if (!CAT) {
       $('idxCount').textContent = 'Loading the run index…';
-      try { CAT = (await (await fetch('data/catalogue.json?v=2')).json()).runs; } catch (e) { $('idxCount').textContent = 'Sorry, the run index could not be loaded.'; return; }
+      try { CAT = (await (await fetch('data/catalogue.json?v=3')).json()).runs; } catch (e) { $('idxCount').textContent = 'Sorry, the run index could not be loaded.'; return; }
     }
     renderIndex();
   }
