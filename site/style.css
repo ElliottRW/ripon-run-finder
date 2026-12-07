@@ -134,19 +134,18 @@ body.following .leaflet-control-zoom{display:none}
 .savedfoot{margin:10px 0 6px}.savedfoot .hint{margin-top:8px}
 .btn.strava{background:#fc4c02;border-color:#fc4c02;color:#fff;display:inline-flex;align-items:center;text-decoration:none}
 
-/* treadmill pace to speed */
+/* treadmill speeds */
 .tread .tcalc{margin:14px 0;max-width:520px}
-.tpace{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.tpace label{display:flex;align-items:center;gap:6px;font-weight:650}
-.tread input[type=number]{width:84px;min-height:48px;font:inherit;font-size:22px;font-weight:700;text-align:center;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
-.tread #tSpeed{width:120px}
-.tstep{display:flex;gap:6px}
-.tres{font-size:17px;margin:12px 0 4px}.tres b{color:var(--accent);font-size:26px;white-space:nowrap}
-.tlist{padding-left:0;list-style:none;margin:6px 0 10px;max-width:520px}
-.tlist li{display:grid;grid-template-columns:28px 1fr auto 44px;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
-.tlist .n{color:var(--muted);font-weight:650}.tlist .pace{font:inherit;font-weight:650;font-size:17px;width:100%;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:0 10px;background:#fff}
-.tlist b{color:var(--accent);font-size:22px;white-space:nowrap}
-.tlist .x{width:44px;height:44px;border:2px solid var(--line);border-radius:50%;background:#fff;font-size:18px;cursor:pointer;color:var(--ink)}
+.tread #tIn{width:100%;min-height:52px;font:inherit;font-size:22px;font-weight:700;padding:0 12px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.tread #tIn:focus{border-color:var(--accent);outline:none}
+.tres{font-size:20px;margin:12px 0 4px;min-height:30px}.tres b{color:var(--accent);font-size:26px;white-space:nowrap}
+.tread .tcalc .btn{margin-top:10px}
+.tses{border-collapse:collapse;width:100%;max-width:560px;font-size:16px;margin:6px 0 8px}
+.tses th{text-align:left;font-size:13px;color:var(--muted);padding:4px 6px;border-bottom:2px solid var(--line)}
+.tses td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tses td.n{color:var(--muted);font-weight:650;width:20px}.tses b{color:var(--accent);white-space:nowrap}
+.tses .x{width:40px;height:40px;border:2px solid var(--line);border-radius:50%;background:#fff;font-size:16px;cursor:pointer;color:var(--ink)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .ttab{border-collapse:collapse;width:100%;max-width:520px;font-size:15px;font-variant-numeric:tabular-nums}
 .ttab th{text-align:left;font-size:13px;color:var(--muted);padding:4px 6px;border-bottom:2px solid var(--line)}
 .ttab td{padding:6px;border-bottom:1px solid var(--line)}.ttab td:nth-child(2n){font-weight:700}.ttab td:nth-child(3){border-left:2px solid var(--line)}

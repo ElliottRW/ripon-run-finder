@@ -24,42 +24,57 @@
   $('tabFind').addEventListener('click', toFind);
   document.querySelectorAll('#howPanel .back, #treadPanel .back').forEach(a => a.addEventListener('click', toFind));
 
-  // ---------- treadmill: pace per km <-> km/h. Treadmills step in 0.1 km/h, so speeds are rounded to that.
+  // ---------- treadmill: "500m @ 4:25" (pace per km) -> "500m @ 13.6 km/h". Treadmills step in 0.1 km/h.
   (function treadmill() {
     const kmh = secs => Math.round(36000 / secs) / 10;              // pace (s per km) -> nearest 0.1 km/h
-    const paceOf = v => 3600 / v;                                    // km/h -> s per km
     const mmss = secs => { const t = Math.round(secs); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-    const parse = txt => { const m = /^\s*(\d{1,2})(?:[:.,' ]\s*(\d{1,2}))?\s*$/.exec(txt || ''); if (!m) return 0; const v = +m[1] * 60 + (m[2] ? +m[2] : 0); return v >= 120 && v <= 1200 ? v : 0; };
-    const paceSecs = () => { const v = (+$('tMin').value || 0) * 60 + (+$('tSec').value || 0); return v >= 120 && v <= 1200 ? v : 0; };
-    function show() {
-      const p = paceSecs();
-      if (!p) { $('tKmh').textContent = '–'; $('tNote').textContent = 'Type a pace between 2:00 and 20:00 per km.'; return; }
-      const v = kmh(p), got = paceOf(v);
-      $('tKmh').textContent = v.toFixed(1) + ' km/h';
-      $('tNote').textContent = v > 25 ? `That's faster than the Technogym Excite's top speed of 25 km/h (2:24 per km).` : Math.abs(got - p) < 0.5 ? `Exactly ${mmss(p)} per km.` : `${v.toFixed(1)} km/h is ${mmss(got)} per km, the nearest the treadmill can do to ${mmss(p)}.`;
+    // read "500m @ 4:25", "4 x 400m @ 4.10/km", "1km at 5:00" or just "4:25": what's before the pace is kept as written
+    function read(txt) {
+      const t = (txt || '').trim(); if (!t) return null;
+      let m = /^(.*?)(?:@|\bat\b)?\s*(\d{1,2})\s*[:.'’]\s*(\d{1,2})\s*(?:min)?\s*(?:\/|per)?\s*(?:km|k)?\s*$/i.exec(t), p = 0;
+      if (m && +m[3] < 60) p = +m[2] * 60 + +m[3];
+      else if ((m = /^(.*?)(?:@|\bat\b)\s*(\d{1,2})\s*(?:min)?\s*(?:\/|per)?\s*(?:km|k)?\s*$/i.exec(t))) p = +m[2] * 60;
+      if (!p || p < 120 || p > 1200) return null;
+      const what = m[1].replace(/(?:@|\bat\b|\s)+$/i, '').trim();
+      // distance, for the time it takes: "500m", "1.5km", or a bare number of metres
+      const d = /(\d+(?:\.\d+)?)\s*(km|k|m)\b/i.exec(what) || /^(\d{2,5})$/.exec(what);
+      const metres = d ? (/k/i.test(d[2] || '') ? +d[1] * 1000 : +d[1]) : 0;
+      return { what, p, v: kmh(p), metres };
     }
-    function setPace(p) { p = Math.max(120, Math.min(1200, p)); $('tMin').value = Math.floor(p / 60); $('tSec').value = String(p % 60).padStart(2, '0'); show(); }
-    $('tSec').addEventListener('change', () => { if ($('tSec').value !== '') $('tSec').value = String(+$('tSec').value % 60).padStart(2, '0'); });
-    $('tMin').addEventListener('input', show);
-    $('tSec').addEventListener('input', () => { const s = +$('tSec').value; if (s >= 60) setPace((+$('tMin').value || 0) * 60 + s); else show(); });
-    document.querySelectorAll('.tstep button').forEach(b => b.addEventListener('click', () => setPace((paceSecs() || 360) + +b.dataset.d)));
-    $('tSpeed').addEventListener('input', () => { const v = +$('tSpeed').value; $('tPaceOut').textContent = v >= 0.8 && v <= 25 ? mmss(paceOf(v)) + ' per km' : '–'; });
+    const tesc = x => String(x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const tread = r => `${r.what ? tesc(r.what) + ' @ ' : ''}<b>${r.v.toFixed(1)} km/h</b>`;
+    function show() {
+      const r = read($('tIn').value);
+      $('tOut').innerHTML = r ? tread(r) : '';
+      if (!r) { $('tNote').textContent = $('tIn').value.trim() ? 'Write it like 500m @ 4:25 (a pace per km between 2:00 and 20:00).' : ''; return; }
+      const got = 3600 / r.v, notes = [];
+      if (r.v > 25) notes.push("That's faster than the treadmill's top speed of 25 km/h.");
+      else if (Math.abs(got - r.p) >= 0.5) notes.push(`${r.v.toFixed(1)} km/h is ${mmss(got)} per km, the nearest the treadmill can do.`);
+      if (r.metres >= 50 && r.metres <= 42195) notes.push(`${r.metres >= 1000 ? r.metres / 1000 + ' km' : r.metres + ' m'} takes about ${mmss(r.metres / 1000 * r.p)}.`);
+      $('tNote').textContent = notes.join(' ');
+    }
+    $('tIn').addEventListener('input', show);
+    // the session: what was written, and what to set, kept in this browser
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('rrfTread') || '[]').map(x => typeof x === 'number' ? mmss(x) : x).filter(x => typeof x === 'string' && read(x)); } catch (e) {}
+    const store = () => { try { localStorage.setItem('rrfTread', JSON.stringify(list)); } catch (e) {} };
+    function drawList() {
+      $('tSession').hidden = !list.length;
+      $('tList').innerHTML = list.map((w, i) => `<tr><td class="n">${i + 1}</td><td>${tesc(w)}</td><td>${tread(read(w))}</td><td><button type="button" class="x" data-i="${i}" aria-label="Remove line ${i + 1}">✕</button></td></tr>`).join('');
+    }
+    $('tForm').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!read($('tIn').value)) { show(); return; }
+      list.push($('tIn').value.trim().replace(/\s+/g, ' ')); store(); drawList();
+      $('tIn').value = ''; show(); $('tIn').focus();
+    });
+    $('tList').addEventListener('click', e => { if (e.target.classList.contains('x')) { list.splice(+e.target.dataset.i, 1); store(); drawList(); } });
+    $('tClear').addEventListener('click', () => { if (confirm('Clear the whole session?')) { list = []; store(); drawList(); } });
     // quick table: 3:30 to 8:00 per km every 15 s, in two columns
     const rows = []; for (let p = 210; p <= 480; p += 15) rows.push(p);
     const half = Math.ceil(rows.length / 2);
     $('tTable').innerHTML = rows.slice(0, half).map((p, i) => { const q = rows[i + half];
       return `<tr><td>${mmss(p)}</td><td>${kmh(p).toFixed(1)}</td><td>${q ? mmss(q) : ''}</td><td>${q ? kmh(q).toFixed(1) : ''}</td></tr>`; }).join('');
-    // my session: a list of paces kept in this browser
-    let list = []; try { list = JSON.parse(localStorage.getItem('rrfTread') || '[]').filter(x => x > 0); } catch (e) {}
-    const store = () => { try { localStorage.setItem('rrfTread', JSON.stringify(list)); } catch (e) {} };
-    function drawList() {
-      $('tSession').hidden = !list.length;
-      $('tList').innerHTML = list.map((p, i) => `<li><span class="n">${i + 1}</span><input class="pace" data-i="${i}" value="${mmss(p)}" inputmode="decimal" aria-label="Interval ${i + 1} pace per km"><b>${kmh(p).toFixed(1)} km/h</b><button type="button" class="x" data-i="${i}" aria-label="Remove interval ${i + 1}">✕</button></li>`).join('');
-    }
-    $('tList').addEventListener('change', e => { const i = +e.target.dataset.i, v = parse(e.target.value); if (e.target.classList.contains('pace') && v) { list[i] = v; store(); } drawList(); });
-    $('tList').addEventListener('click', e => { if (e.target.classList.contains('x')) { list.splice(+e.target.dataset.i, 1); store(); drawList(); } });
-    $('tAdd').addEventListener('click', () => { const p = paceSecs(); if (p) { list.push(p); store(); drawList(); } });
-    $('tClear').addEventListener('click', () => { list = []; store(); drawList(); });
     show(); drawList();
   })();
   window.addEventListener('hashchange', showTab); window.addEventListener('popstate', showTab);
