@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -93,18 +93,20 @@
   <p class="sub">Type an interval the way it's written down, like <b>500m @ 4:25</b>, and get the speed to set on the treadmill. Speeds are rounded to 0.1 km/h, and the Technogym Excite treadmills go up to 25 km/h.</p>
 
   <form class="panel tcalc" id="tForm" autocomplete="off">
-    <label class="lab" for="tIn">Interval</label>
-    <input id="tIn" type="text" placeholder="500m @ 4:25" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <p class="tres" id="tOut" aria-live="polite"></p>
+    <label class="lab" for="tIn">Interval, or paste a whole session</label>
+    <textarea id="tIn" rows="3" placeholder="500m @ 4:25&#10;200m @ 6:30" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <ul class="tout" id="tOut" aria-live="polite"></ul>
     <p class="hint" id="tNote"></p>
     <button type="submit" class="btn accent" id="tAdd">Add to session</button>
+    <p class="hint">One interval per line. Lines without a pace, like <i>Rest 90s</i>, are kept as notes. On an iPhone you can point the camera at written notes: tap the box, tap it again and choose <i>Scan Text</i>, then tap <i>Insert</i>.</p>
   </form>
 
   <section id="tSession" hidden>
     <h3>Session</h3>
     <table class="tses"><thead><tr><th>#</th><th>Written</th><th>Treadmill</th><th><span class="vh">Remove</span></th></tr></thead><tbody id="tList"></tbody></table>
     <p class="hint">Saved on this phone, so it's ready at the gym.</p>
-    <button type="button" class="btn" id="tClear">Clear the session</button>
+    <div class="tbtns"><button type="button" class="btn accent" id="tShare">Share or copy</button><button type="button" class="btn" id="tClear">Clear the session</button></div>
+    <p class="hint" id="tShared" aria-live="polite"></p>
   </section>
 
   <h3>Quick table</h3>
@@ -289,6 +291,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

@@ -136,9 +136,8 @@ body.following .leaflet-control-zoom{display:none}
 
 /* treadmill speeds */
 .tread .tcalc{margin:14px 0;max-width:520px}
-.tread #tIn{width:100%;min-height:52px;font:inherit;font-size:22px;font-weight:700;padding:0 12px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.tread #tIn{display:block;width:100%;min-height:52px;font:inherit;font-size:20px;font-weight:700;line-height:1.35;padding:10px 12px;resize:vertical;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 .tread #tIn:focus{border-color:var(--accent);outline:none}
-.tres{font-size:20px;margin:12px 0 4px;min-height:30px}.tres b{color:var(--accent);font-size:26px;white-space:nowrap}
 .tread .tcalc .btn{margin-top:10px}
 .tses{border-collapse:collapse;width:100%;max-width:560px;font-size:16px;margin:6px 0 8px}
 .tses th{text-align:left;font-size:13px;color:var(--muted);padding:4px 6px;border-bottom:2px solid var(--line)}
@@ -150,3 +149,6 @@ body.following .leaflet-control-zoom{display:none}
 .ttab th{text-align:left;font-size:13px;color:var(--muted);padding:4px 6px;border-bottom:2px solid var(--line)}
 .ttab td{padding:6px;border-bottom:1px solid var(--line)}.ttab td:nth-child(2n){font-weight:700}.ttab td:nth-child(3){border-left:2px solid var(--line)}
 .tread a{color:var(--accent);font-weight:650}
+.tout{list-style:none;padding:0;margin:10px 0 4px;font-size:18px}.tout li{padding:3px 0}.tout b{color:var(--accent);font-size:22px;white-space:nowrap}
+.tout .note,.tses tr.note td{color:var(--muted)}.tout small{font-size:13px}
+.tbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}

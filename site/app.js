@@ -43,33 +43,53 @@
     }
     const tesc = x => String(x).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
     const tread = r => `${r.what ? tesc(r.what) + ' @ ' : ''}<b>${r.v.toFixed(1)} km/h</b>`;
+    const plain = r => `${r.what ? r.what + ' @ ' : ''}${r.v.toFixed(1)} km/h`;
+    // a pasted session: one interval per line (also split on ";"), without bullets or numbering like "1." or "-"
+    const lines = txt => (txt || '').split(/\r?\n|;/).map(x => x.replace(/^\s*(?:[-•*–·]|\d+[.)])\s+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
     function show() {
-      const r = read($('tIn').value);
-      $('tOut').innerHTML = r ? tread(r) : '';
-      if (!r) { $('tNote').textContent = $('tIn').value.trim() ? 'Write it like 500m @ 4:25 (a pace per km between 2:00 and 20:00).' : ''; return; }
-      const got = 3600 / r.v, notes = [];
-      if (r.v > 25) notes.push("That's faster than the treadmill's top speed of 25 km/h.");
-      else if (Math.abs(got - r.p) >= 0.5) notes.push(`${r.v.toFixed(1)} km/h is ${mmss(got)} per km, the nearest the treadmill can do.`);
-      if (r.metres >= 50 && r.metres <= 42195) notes.push(`${r.metres >= 1000 ? r.metres / 1000 + ' km' : r.metres + ' m'} takes about ${mmss(r.metres / 1000 * r.p)}.`);
+      const ls = lines($('tIn').value), rs = ls.map(read);
+      $('tOut').innerHTML = ls.map((l, i) => rs[i] ? `<li>${tread(rs[i])}</li>` : `<li class="note">${tesc(l)} <small>(kept as a note)</small></li>`).join('');
+      const notes = [], r = rs[0];
+      if (ls.length === 1 && r) {
+        const got = 3600 / r.v;
+        if (r.v > 25) notes.push("That's faster than the treadmill's top speed of 25 km/h.");
+        else if (Math.abs(got - r.p) >= 0.5) notes.push(`${r.v.toFixed(1)} km/h is ${mmss(got)} per km, the nearest the treadmill can do.`);
+        if (r.metres >= 50 && r.metres <= 42195) notes.push(`${r.metres >= 1000 ? r.metres / 1000 + ' km' : r.metres + ' m'} takes about ${mmss(r.metres / 1000 * r.p)}.`);
+      } else if (ls.length > 1) {
+        const n = rs.filter(Boolean).length, fast = rs.filter(x => x && x.v > 25).length;
+        notes.push(`${n} interval${n === 1 ? '' : 's'}${ls.length - n ? `, ${ls.length - n} note${ls.length - n === 1 ? '' : 's'}` : ''}.`);
+        if (fast) notes.push(`${fast} ${fast === 1 ? 'is' : 'are'} faster than the treadmill's top speed of 25 km/h.`);
+      } else if (ls.length === 1) notes.push('No pace found. Write it like 500m @ 4:25 (a pace per km between 2:00 and 20:00), or add it as a note.');
       $('tNote').textContent = notes.join(' ');
+      $('tAdd').textContent = ls.length > 1 ? `Add ${ls.length} lines to session` : 'Add to session';
     }
     $('tIn').addEventListener('input', show);
-    // the session: what was written, and what to set, kept in this browser
+    // Enter adds what's in the box (Shift+Enter starts a new line)
+    $('tIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('tForm').requestSubmit ? $('tForm').requestSubmit() : $('tAdd').click(); } });
+    // the session: what was written (intervals and notes), kept in this browser
     let list = [];
-    try { list = JSON.parse(localStorage.getItem('rrfTread') || '[]').map(x => typeof x === 'number' ? mmss(x) : x).filter(x => typeof x === 'string' && read(x)); } catch (e) {}
+    try { list = JSON.parse(localStorage.getItem('rrfTread') || '[]').map(x => typeof x === 'number' ? mmss(x) : x).filter(x => typeof x === 'string' && x.trim()); } catch (e) {}
     const store = () => { try { localStorage.setItem('rrfTread', JSON.stringify(list)); } catch (e) {} };
     function drawList() {
       $('tSession').hidden = !list.length;
-      $('tList').innerHTML = list.map((w, i) => `<tr><td class="n">${i + 1}</td><td>${tesc(w)}</td><td>${tread(read(w))}</td><td><button type="button" class="x" data-i="${i}" aria-label="Remove line ${i + 1}">✕</button></td></tr>`).join('');
+      $('tList').innerHTML = list.map((w, i) => { const r = read(w);
+        return `<tr${r ? '' : ' class="note"'}><td class="n">${i + 1}</td><td>${tesc(w)}</td><td>${r ? tread(r) : tesc(w)}</td><td><button type="button" class="x" data-i="${i}" aria-label="Remove line ${i + 1}">✕</button></td></tr>`; }).join('');
     }
     $('tForm').addEventListener('submit', e => {
       e.preventDefault();
-      if (!read($('tIn').value)) { show(); return; }
-      list.push($('tIn').value.trim().replace(/\s+/g, ' ')); store(); drawList();
+      const ls = lines($('tIn').value); if (!ls.length) return;
+      list.push(...ls); store(); drawList();
       $('tIn').value = ''; show(); $('tIn').focus();
     });
     $('tList').addEventListener('click', e => { if (e.target.classList.contains('x')) { list.splice(+e.target.dataset.i, 1); store(); drawList(); } });
-    $('tClear').addEventListener('click', () => { if (confirm('Clear the whole session?')) { list = []; store(); drawList(); } });
+    $('tClear').addEventListener('click', () => { if (confirm('Clear the whole session?')) { list = []; store(); drawList(); $('tShared').textContent = ''; } });
+    // share the session (the iPhone share sheet can send it straight to Notes), or copy it where sharing isn't offered
+    $('tShare').addEventListener('click', async () => {
+      const text = 'Treadmill session\n' + list.map((w, i) => { const r = read(w); return `${i + 1}. ${r ? `${w}  →  ${plain(r)}` : w}`; }).join('\n');
+      if (navigator.share) { try { await navigator.share({ title: 'Treadmill session', text }); $('tShared').textContent = ''; return; } catch (e) { if (e.name === 'AbortError') return; } }
+      try { await navigator.clipboard.writeText(text); $('tShared').textContent = 'Copied. Paste it into Notes or a message.'; }
+      catch (e) { $('tShared').textContent = "Couldn't copy here. Select the session above and copy it instead."; }
+    });
     // quick table: 3:30 to 8:00 per km every 15 s, in two columns
     const rows = []; for (let p = 210; p <= 480; p += 15) rows.push(p);
     const half = Math.ceil(rows.length / 2);
