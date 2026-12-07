@@ -38,9 +38,12 @@ const SITE = 'https://elliottrw.github.io/ripon-run-finder/';
 
 const old = fs.existsSync(PLAN) ? JSON.parse(fs.readFileSync(PLAN)) : { runs: [] };
 const done = new Map(old.runs.filter(r => r.status === 'done').map(r => [r.no, r]));
+// runs planned earlier for another distance range stay as they are (done or not), so ranges can be queued one after another
+const inRange = r => round1(r.km) >= lo && round1(r.km) <= hi;
+const kept = old.runs.filter(r => r.status === 'done' || !inRange(r));
 
 // hand-checked club routes first, then runs that are good after dark, then the rest; each group by distance
-const pick = CAT.filter(r => !r.retired && round1(r.km) >= lo && round1(r.km) <= hi)
+const pick = CAT.filter(r => !r.retired && inRange(r))
   .sort((a, b) => rank(a) - rank(b) || a.km - b.km || a.no - b.no);
 function round1(x) { return Math.round(x * 10) / 10; }
 function rank(r) { return r.name ? 0 : r.night ? 1 : 2; }
@@ -48,7 +51,7 @@ function rank(r) { return r.name ? 0 : r.night ? 1 : 2; }
 const xmlEsc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 // keep runs already done in their batch; new ones fill the batches after the last one used
 const runs = [];
-let batch = Math.max(0, ...[...done.values()].map(r => r.batch)), inBatch = size;
+let batch = Math.max(0, ...kept.map(r => r.batch)), inBatch = size;
 for (const r of pick) {
   const d = done.get(r.no);
   if (d) { runs.push(d); continue; }
@@ -61,6 +64,8 @@ for (const r of pick) {
     strava_desc: `${round1(r.km).toFixed(1)} km loop from the Jack Laugher Leisure Centre, Ripon${r.night ? ', on lit streets (fine after dark)' : ''}. Planned with Ripon Run Finder: ${SITE}#run=${r.no}`,
     file: `batch-${String(batch).padStart(2, '0')}/ripon-run-${r.no}.gpx`, status: 'todo' });
 }
+// a run already done, or planned for another range, stays in the plan even when this range doesn't cover it
+for (const d of kept) if (!runs.some(x => x.no === d.no)) runs.push(d);
 runs.sort((a, b) => a.batch - b.batch || 0);
 
 // GPX files for every run still to do
