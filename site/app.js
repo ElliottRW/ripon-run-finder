@@ -64,6 +64,9 @@
       $('tAdd').textContent = ls.length > 1 ? `Add ${ls.length} lines to session` : 'Add to session';
     }
     $('tIn').addEventListener('input', show);
+    // the example: shown under the label, and can be dropped into the box to try
+    $('tTipBtn').addEventListener('click', () => { const open = $('tTip').hidden; $('tTip').hidden = !open; $('tTipBtn').setAttribute('aria-expanded', open); });
+    $('tUseEx').addEventListener('click', () => { $('tIn').value = $('tEx').textContent; show(); $('tTip').hidden = true; $('tTipBtn').setAttribute('aria-expanded', 'false'); $('tIn').focus(); });
     // Enter adds what's in the box (Shift+Enter starts a new line)
     $('tIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('tForm').requestSubmit ? $('tForm').requestSubmit() : $('tAdd').click(); } });
     // the session: what was written (intervals and notes), kept in this browser

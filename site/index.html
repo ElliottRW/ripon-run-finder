@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -93,7 +93,17 @@
   <p class="sub">Type an interval the way it's written down, like <b>500m @ 4:25</b>, and get the speed to set on the treadmill. Speeds are rounded to 0.1 km/h, and the Technogym Excite treadmills go up to 25 km/h.</p>
 
   <form class="panel tcalc" id="tForm" autocomplete="off">
-    <label class="lab" for="tIn">Interval, or paste a whole session</label>
+    <div class="lab"><label for="tIn">Interval, or paste a whole session</label><button type="button" class="tip" id="tTipBtn" aria-expanded="false" aria-controls="tTip" title="Show an example">ⓘ Example</button></div>
+    <div class="tipbox" id="tTip" hidden>
+      <p>Write each interval as a distance, then <b>@</b>, then the pace per km. Put one on each line, or paste the whole session at once:</p>
+      <pre id="tEx">Warm up 10 min easy
+4 x 400m @ 4:20
+Rest 90s
+1km @ 5:00
+200m @ 6:30</pre>
+      <p>That becomes <b>4 x 400m @ 13.8 km/h</b>, <b>1km @ 12.0 km/h</b> and <b>200m @ 9.2 km/h</b>. The other lines are kept as notes.</p>
+      <button type="button" class="btn" id="tUseEx">Use this example</button>
+    </div>
     <textarea id="tIn" rows="3" placeholder="500m @ 4:25&#10;200m @ 6:30" enterkeyhint="done" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
     <ul class="tout" id="tOut" aria-live="polite"></ul>
     <p class="hint" id="tNote"></p>
@@ -291,6 +301,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

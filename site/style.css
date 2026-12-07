@@ -152,3 +152,7 @@ body.following .leaflet-control-zoom{display:none}
 .tout{list-style:none;padding:0;margin:10px 0 4px;font-size:18px}.tout li{padding:3px 0}.tout b{color:var(--accent);font-size:22px;white-space:nowrap}
 .tout .note,.tses tr.note td{color:var(--muted)}.tout small{font-size:13px}
 .tbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tip{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;font-weight:650;cursor:pointer;padding:4px 0 4px 8px;min-height:32px;white-space:nowrap}
+.tipbox{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.tipbox p{margin:0 0 8px}.tipbox b{color:var(--accent)}
+.tipbox pre{font:inherit;font-weight:650;background:var(--panel);border-radius:8px;padding:8px 10px;margin:0 0 8px;white-space:pre-wrap}
