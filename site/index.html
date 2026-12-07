@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="preconnect" href="https://tile.openstreetmap.org">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 <link rel="preload" href="data/graph.json?v=5" as="fetch" crossorigin>
 </head>
 <body>
@@ -20,6 +20,7 @@
     <nav class="tabs" aria-label="Sections">
       <a href="#" id="tabFind" class="on" aria-current="page">Find a run</a>
       <a href="#runs" id="tabRuns">All runs</a>
+      <a href="#treadmill" id="tabTread">Treadmill</a>
       <a href="#how" id="tabHow">How it works</a>
     </nav>
   </div>
@@ -84,6 +85,41 @@
     <li>Footpaths and fields can be muddy, especially in winter.</li>
     <li>On a country lane with no pavement, run on the right, facing oncoming traffic, and in single file (Highway Code rule 2). Take extra care on bends.</li>
   </ul>
+  <p><a href="#" class="back">Back to finding a run</a></p>
+</article>
+
+<article id="treadPanel" class="wrap idx tread" hidden>
+  <h2>Treadmill pace to speed</h2>
+  <p class="sub">Treadmills show speed in km/h, but interval sessions are often set as a pace per km. Type a pace to get the speed to set, or a speed to see its pace. Speeds are rounded to 0.1 km/h, the step the Technogym Excite treadmills use, and they go from 0.8 to 25 km/h.</p>
+
+  <section class="panel tcalc" aria-labelledby="tPaceLab">
+    <div class="lab" id="tPaceLab">Pace per km</div>
+    <div class="tpace">
+      <label><input id="tMin" type="number" inputmode="numeric" min="2" max="20" step="1" value="6" aria-label="Minutes per km"><span>min</span></label>
+      <label><input id="tSec" type="number" inputmode="numeric" min="0" max="59" step="5" value="00" aria-label="Seconds per km"><span>sec</span></label>
+      <div class="tstep"><button type="button" class="btn" data-d="-5" aria-label="5 seconds faster">−5 s</button><button type="button" class="btn" data-d="5" aria-label="5 seconds slower">+5 s</button></div>
+    </div>
+    <p class="tres">Set the treadmill to <b id="tKmh">10.0 km/h</b></p>
+    <p class="hint" id="tNote" aria-live="polite"></p>
+    <button type="button" class="btn" id="tAdd">Add to my session</button>
+  </section>
+
+  <section class="panel tcalc" aria-labelledby="tSpdLab">
+    <label class="lab" id="tSpdLab" for="tSpeed">Or a speed in km/h</label>
+    <input id="tSpeed" type="number" inputmode="decimal" min="0.8" max="25" step="0.1" value="10.0">
+    <p class="tres">That's a pace of <b id="tPaceOut">6:00 per km</b></p>
+  </section>
+
+  <section id="tSession" hidden>
+    <h3>My session</h3>
+    <p class="hint">Saved on this phone, so it's ready at the gym. Tap a pace to change it.</p>
+    <ol id="tList" class="tlist"></ol>
+    <button type="button" class="btn" id="tClear">Clear the session</button>
+  </section>
+
+  <h3>Quick table</h3>
+  <p class="hint">Treadmills go up in steps of 0.1 km/h, so the speed is rounded to the nearest step.</p>
+  <table class="ttab"><thead><tr><th>Pace per km</th><th>km/h</th><th>Pace per km</th><th>km/h</th></tr></thead><tbody id="tTable"></tbody></table>
   <p><a href="#" class="back">Back to finding a run</a></p>
 </article>
 
@@ -263,6 +299,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
