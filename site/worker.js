@@ -1,5 +1,5 @@
 /* Background worker: loads the network and route library, answers queries, reports progress. */
-importScripts('engine.js?v=6');
+importScripts('engine.js?v=7');
 let E = null, LIB = [];
 
 async function fetchJSON(url, stage, share, base) {
@@ -58,9 +58,12 @@ const MAX_RUNS = 60;   // enough choice for anyone; later finds score worse anyw
 const GIVE_UP = 4;     // background tries in a row that find nothing new
 function share(a, b) { let i = 0; for (const x of b) if (a.has(x)) i++; return i / Math.min(a.size, b.size); }
 // best-scoring runs first, skipping any too like one already in the list or already picked
+// With a range of distances, a loop that's more than 10% longer or shorter counts as different even if it shares the
+// same streets: it's another distance to choose from.
 function pickDifferent(cands, P, have) {
-  const out = [];
-  for (const r of E.rank(cands, P)) if (have.every(s => share(s, r.set) < DIFF) && out.every(o => share(o.set, r.set) < DIFF)) out.push(r);
+  const out = [], rng = P.o.kmMax > P.o.km;
+  const differs = (a, b) => share(a.set, b.set) < DIFF || (rng && Math.abs(a.st.len - b.st.len) > 0.1 * Math.min(a.st.len, b.st.len));
+  for (const r of E.rank(cands, P)) if (have.every(h => differs(h, r)) && out.every(o => differs(o, r))) out.push(r);
   return out;
 }
 
@@ -111,27 +114,35 @@ function query(q) {
 function fill() {
   const ses = cur;
   if (!ses || ses.done) return;
-  const have = ses.list.map(r => r.set);
+  const have = ses.list;
   let add;
   if (ses.spare) { add = pickDifferent(ses.spare, ses.P, have); ses.spare = null; }
   else {
     ses.round++;
     // each round turns the loop shapes to new compass bearings
-    const gen = plan(ses.opts, ses.start, (ses.round * 37 + Math.random() * 20) % 60, false).filter(r => r.ok);
+    const gen = plan(ses.opts, ses.start, (ses.round * 37 + Math.random() * 20) % 60, false, ses.round).filter(r => r.ok);
     add = pickDifferent(gen, ses.P, have);
     ses.dry = add.length ? 0 : ses.dry + 1;
   }
   add = add.slice(0, MAX_RUNS - ses.list.length);
   add.forEach(r => { r.id = nextId++; });
   ses.list = ses.list.concat(add);
-  ses.done = ses.dry >= GIVE_UP || ses.list.length >= MAX_RUNS;
+  ses.done = ses.dry >= (ses.opts.kmMax > ses.opts.km ? SPREAD.length : GIVE_UP) || ses.list.length >= MAX_RUNS;   // a range gets a full sweep of its distances
   if (add.length || ses.done) postMessage({ type: 'more', sid: ses.sid, routes: add.map(r => packed(r, ses.P)), done: ses.done, total: ses.list.length });
   if (!ses.done && cur === ses) fillTimer = setTimeout(fill, 30);
 }
 
-function plan(opts, start, off, loud) {
+// target distance for a round of planning: the distance picked, or, for a range, a different point in it each round
+const SPREAD = [0.5, 0, 1, 0.25, 0.75, 0.125, 0.875, 0.375, 0.625];
+function target(opts, round) {
+  const g = Object.assign({}, opts);
+  if (opts.kmMax > opts.km) { g.km = Math.round((opts.km + (opts.kmMax - opts.km) * SPREAD[round % SPREAD.length]) * 4) / 4; delete g.kmMax; }
+  return g;
+}
+
+function plan(opts, start, off, loud, round) {
   const P = E.profile(opts);
-  const gen = E.generate(Object.assign({}, opts), start, loud ? (done, total, ms) => {
+  const gen = E.generate(target(opts, round || 0), start, loud ? (done, total, ms) => {
     postMessage({ type: 'progress', stage: 'Planning new runs', frac: done / total, eta: done ? ms / done * (total - done) : null });
   } : () => {}, 15000, off);
   gen.forEach(r => { r.source = 'new'; r.ok = E.fits(r.hs, r.st, P, P.o.km); r.set = r.set || E.edgeSet(r.hs); });
@@ -174,7 +185,7 @@ async function open(m) {
     hs = d.hs; exact = d.exact;
   }
   const len = E.evaluate(hs, E.profile(m.opts)).len;
-  const P = E.profile(Object.assign({}, m.opts, { km: len / 1000 }));
+  const P = E.profile(Object.assign({}, m.opts, { km: len / 1000, kmMax: 0 }));
   const st = E.evaluate(hs, P);
   const r = { hs, st, set: E.edgeSet(hs), source: 'saved', name, no, ok: true };
   cur = null; clearTimeout(fillTimer);

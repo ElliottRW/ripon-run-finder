@@ -55,7 +55,7 @@
   }
 
   // ---------- worker
-  const worker = new Worker('worker.js?v=17');
+  const worker = new Worker('worker.js?v=18');
   worker.onmessage = ev => {
     const m = ev.data;
     if (m.type === 'progress') busy(true, m.stage, m.frac, m.eta);
@@ -94,18 +94,28 @@
   function opts() {
     const f = new FormData(form);
     return {
-      km: +$('km').value, night: f.get('when') === 'night', cross: f.get('cross'), surface: f.get('surface'),
+      km: rangeOn() ? +$('kmLo').value : +$('km').value, kmMax: rangeOn() && +$('kmHi').value > +$('kmLo').value ? +$('kmHi').value : 0,
+      night: f.get('when') === 'night', cross: f.get('cross'), surface: f.get('surface'),
       dir: $('dir').value, stiles: $('stiles').checked ? 'avoid' : 'ok', quiet: $('quiet').checked
     };
   }
+  const rangeOn = () => $('kmRange').checked;
+  const kmTxt = v => (+v).toFixed(1).replace('.0', '');
   const pace = () => +$('pace').value;
   const fmtT = m => { const s = Math.round(m / 1000 * pace()); const h = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60); return h ? `${h} h ${mm} min` : `${mm} min`; };
   function syncUI() {
-    $('kmOut').textContent = (+$('km').value).toFixed(1).replace('.0', '') + ' km · about ' + fmtT($('km').value * 1000);
+    // a range: keep the shortest no longer than the longest, whichever slider was moved
+    if (+$('kmLo').value > +$('kmHi').value) { if (document.activeElement === $('kmHi')) $('kmLo').value = $('kmHi').value; else $('kmHi').value = $('kmLo').value; }
+    const lo = +$('kmLo').value, hi = +$('kmHi').value, rng = rangeOn();
+    $('rangeBox').hidden = !rng; $('rangeHint').hidden = !rng; $('km').disabled = rng;
+    $('kmLoOut').textContent = kmTxt(lo) + ' km'; $('kmHiOut').textContent = kmTxt(hi) + ' km';
+    $('kmOut').textContent = rng && hi > lo
+      ? `${kmTxt(lo)} to ${kmTxt(hi)} km · about ${fmtT(lo * 1000).replace(/ min$/, fmtT(hi * 1000).includes('h') ? ' min' : '')} to ${fmtT(hi * 1000)}`
+      : kmTxt(rng ? lo : $('km').value) + ' km · about ' + fmtT((rng ? lo : $('km').value) * 1000);
     const night = form.elements.when.value === 'night';
     $('nightHint').hidden = !night;
     form.querySelectorAll('input[name=surface]').forEach(i => { i.disabled = night; });
-    try { localStorage.setItem('rrf', JSON.stringify(Object.assign(opts(), { pace: pace(), start: $('start').value }))); } catch (e) {}
+    try { localStorage.setItem('rrf', JSON.stringify(Object.assign(opts(), { km: +$('km').value, range: rng, kmLo: lo, kmHi: hi, pace: pace(), start: $('start').value }))); } catch (e) {}
   }
   try {
     const s = JSON.parse(localStorage.getItem('rrf') || 'null');
@@ -114,8 +124,14 @@
       form.elements.surface.value = s.surface === 'road' && s.night ? 'mixed' : s.surface; $('dir').value = s.dir;
       $('stiles').checked = s.stiles === 'avoid'; $('quiet').checked = s.quiet; if (s.pace) $('pace').value = s.pace;
       if (s.start && s.start !== 'map') $('start').value = s.start;
+      if (s.kmLo) { $('kmLo').value = s.kmLo; $('kmHi').value = s.kmHi; $('kmRange').checked = !!s.range; $('kmRange').dataset.set = '1'; }
     }
   } catch (e) {}
+  // ticking the range starts it from the distance already picked, up to 2 km further
+  $('kmRange').addEventListener('change', () => {
+    if (rangeOn() && !$('kmRange').dataset.set) { $('kmLo').value = $('km').value; $('kmHi').value = Math.min(15, +$('km').value + 2); }
+    $('kmRange').dataset.set = '1'; syncUI();
+  });
   form.addEventListener('input', syncUI); syncUI();
   $('start').addEventListener('change', () => {
     const v = $('start').value;
@@ -174,7 +190,7 @@
   }
   $('similarBtn').onclick = () => {
     const t = retiredRun; if (!t) return;
-    $('km').value = Math.max(2, Math.min(15, Math.round(t.km * 2) / 2)); $('dir').value = t.dir || 'any';
+    $('km').value = Math.max(2, Math.min(15, Math.round(t.km * 2) / 2)); $('dir').value = t.dir || 'any'; $('kmRange').checked = false;
     syncUI(); userAsked = true; search();
   };
 

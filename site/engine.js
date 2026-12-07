@@ -305,13 +305,21 @@
       if (o.quiet) s += st.main * 0.8;
       return s / L;
     }
+    // distance: within about 6% of the distance picked (at least 250 m either way), or, for a range (o.kmMax), from the
+    // shortest to the longest with the same leeway at each end. Crossing limits follow the run's own length within a range.
+    const lenTol = L => Math.max(250, L * 0.06);
+    function lenOk(len, o, km) {
+      if (o.kmMax > o.km) return len >= o.km * 1000 - lenTol(o.km * 1000) && len <= o.kmMax * 1000 + lenTol(o.kmMax * 1000);
+      return Math.abs(len - km * 1000) <= lenTol(km * 1000);
+    }
+    const limKm = (len, o, km) => o.kmMax > o.km ? Math.min(o.kmMax, Math.max(o.km, len / 1000)) : km;
     function limits(km) { return { minUnc: Math.max(2, Math.round(km / 4)), minStops: Math.max(4, Math.round(km / 2)), medStops: Math.max(8, Math.round(km)) }; }
     function misses(hs, st, P, km) {
-      const o = P.o, L = km * 1000, out = [];
-      if (Math.abs(st.len - L) > Math.max(250, L * 0.06)) out.push(`it's ${(st.len / 1000).toFixed(1)} km`);
+      const o = P.o, out = [];
+      if (!lenOk(st.len, o, km)) out.push(`it's ${(st.len / 1000).toFixed(1)} km`);
       if (hs.some(h => P.mult[eW[h >> 1]] === Infinity)) out.push(o.night ? 'it uses footpaths, or roads with no pavement that are not safe after dark' : 'it uses footpaths or tracks');
       if (o.night && (st.unlit > 0 || st.unknown > 0.2 * st.len)) out.push(`${Math.round((st.unknown + st.unlit) / 100) / 10} km has no lighting record or is unlit`);
-      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(km);   // zebras don't count: traffic stops for you
+      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(limKm(st.len, o, km));   // zebras don't count: traffic stops for you
       if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) out.push(`it has ${stops} road crossings besides zebras${st.nFast ? ', including a fast road with no crossing point' : ''}`);
       if (o.cross === 'med' && (st.nFast > 1 || stops > lim.medStops)) out.push(`it has ${stops} road crossings besides zebras${st.nFast > 1 ? ', including ' + st.nFast + ' fast roads with no crossing point' : ''}`);
       if (o.surface === 'trail' && st.off < 0.3 * st.len) out.push('less than a third is off-road');
@@ -322,12 +330,12 @@
     }
     // does a (library) route satisfy the filters?
     function fits(hs, st, P, km) {
-      const o = P.o, L = km * 1000;
-      if (Math.abs(st.len - L) > Math.max(250, L * 0.06)) return false;
+      const o = P.o;
+      if (!lenOk(st.len, o, km)) return false;
       for (const h of hs) if (P.mult[eW[h >> 1]] === Infinity) return false;
       if (P.stileBlock && st.stiles) return false;
       if (o.night && (st.unlit > 0 || st.unknown > 0.2 * st.len)) return false;
-      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(km);   // zebras don't count: traffic stops for you
+      const stops = st.nLights + st.nMarked + st.nUnc + st.nFast, lim = limits(limKm(st.len, o, km));   // zebras don't count: traffic stops for you
       if (o.cross === 'min' && (st.nFast > 0 || st.nUnc > lim.minUnc || stops > lim.minStops)) return false;
       if (o.cross === 'med' && (st.nFast > 1 || stops > lim.medStops)) return false;
       if (o.surface === 'trail' && st.off < 0.3 * st.len) return false;
@@ -423,7 +431,8 @@
       list.forEach(r => { r.set = r.set || edgeSet(r.hs); if (r.st.score == null) r.st.score = score(r.st, P); });
       list.sort((a, b) => a.st.score - b.st.score);
       const keep = [];
-      for (const r of list) if (keep.every(k => overlap(k.set, r.set) < 0.6) && !(avoid || []).some(s => overlap(s, r.set) > 0.8)) keep.push(r);
+      const rng = P.o.kmMax > P.o.km;   // a range: a loop 10% longer or shorter is another choice, even on the same streets
+      for (const r of list) if (keep.every(k => overlap(k.set, r.set) < 0.6 || (rng && Math.abs(k.st.len - r.st.len) > 0.1 * Math.min(k.st.len, r.st.len))) && !(avoid || []).some(s => overlap(s, r.set) > 0.8)) keep.push(r);
       return keep;
     }
 

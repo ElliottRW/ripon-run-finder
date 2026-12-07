@@ -29,7 +29,7 @@
   <h2>How it finds a run</h2>
   <ol>
     <li><b>The map.</b> It knows every street, lane and path within about 9.5 km of the Jack Laugher Leisure Centre, taken from OpenStreetMap in December 2026. That includes street lighting, speed limits, pavements, traffic lights and zebra crossings, stiles and gates, public footpaths and bridleways, and waymarked walks such as the Ripon Rowel. It leaves out private land, farm tracks with no public access and the paid-entry Fountains Abbey grounds. It never runs along an A or B road outside town where there's no pavement and the limit is 40 mph or more. That includes Boroughbridge Road past the racecourse, most of Studley Road out to Studley Roger, and the A61, A6108 and A168. The one exception is the first 200 m of Studley Road past the 30 mph limit, in daylight, where local runners say it's fine. That's how routes reach the Ripon Sanctuary Way footpath into Studley deer park. Where no speed limit is recorded, it assumes 30 mph if the road has street lights or is 30 mph on both sides, and 60 mph otherwise. Runs may still cross these roads.</li>
-    <li><b>Ready-made runs first.</b> About 480 loops from the leisure centre are planned in advance. They cover every half kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
+    <li><b>Ready-made runs first.</b> About 750 loops from the leisure centre are planned in advance. They cover every quarter of a kilometre from 2 to 15 km, in every direction, so it isn't always the easy loops west of town. Eight hand-checked routes are included too: five run-club routes and three trail loops. When you press <i>Find runs</i>, all of them are checked against your filters, which takes a fraction of a second.</li>
     <li><b>New runs when needed.</b> If fewer than four ready-made runs fit, or you start somewhere else, it plans new loops on the spot. It tries dozens of shapes in different directions: triangles, out-and-back loops and figure-of-eights. It adjusts each one until the distance is right, then keeps the best. The bar shows how many it has tried and roughly how long is left, usually 1 to 5 seconds.</li>
     <li><b>Ranking.</b> Each run is scored on how well it matches your filters: lighting, road crossings, surface, and how much of the route is run twice. Near-identical runs are dropped, so the list holds different options.</li>
     <li><b>More runs.</b> The first eight runs show straight away. The site then keeps looking in the background, turning its loop shapes to new compass directions, and adds each different run it finds to the end of the list. The runs are numbered along the top of the result, and a tick marks each one you've looked at. A new run must share less than 60% of its route with any run already in the list (measured on the shorter of the two), so it's never a repeat. It stops when a few tries in a row find nothing new, or at 60 runs. Each set of filters keeps its own list until you reload the page.</li>
@@ -39,7 +39,7 @@
   <h2>What the filters mean</h2>
   <dl>
     <dt>Distance</dt>
-    <dd>Runs come within about 6% of the distance you pick (at least 250 m either way). The time shown is the distance at your pace, which you can set under <i>More options</i>.</dd>
+    <dd>Runs come within about 6% of the distance you pick (at least 250 m either way). Or tick <i>Pick a range of distances</i> under <i>More options</i> and set the shortest and longest: you get runs anywhere in between, with the same leeway at each end, and the site keeps looking across the whole range for more. The time shown is the distance at your pace, which you can also set under <i>More options</i>.</dd>
     <dt>Daylight or after dark</dt>
     <dd><i>After dark</i> uses only streets and pavements, never footpaths, tracks or fields. It favours streets with lighting recorded on the map. Town streets with no lighting record count as lit, but country lanes don't. A run can't include any stretch recorded as unlit, and no more than a fifth of it can be streets with no lighting record. It also keeps off every road outside town with no pavement and a limit of 40 mph or more, including country lanes. <i>Daylight</i> ignores lighting, but it can still use quiet country lanes without a pavement. The result card says how much of the run is on them.</dd>
     <dt>Road crossings</dt>
@@ -130,6 +130,7 @@
       <label for="km" class="lab">Distance <output id="kmOut">5 km</output></label>
       <input id="km" type="range" min="2" max="15" step="0.5" value="5">
       <div class="scale"><span>2</span><span>5</span><span>10</span><span>15 km</span></div>
+      <p class="hint" id="rangeHint" hidden>Using the range of distances set under <i>More options</i>.</p>
     </div>
 
     <fieldset class="field">
@@ -176,6 +177,14 @@
 
     <details class="field more">
       <summary>More options</summary>
+      <label class="check"><input type="checkbox" id="kmRange"> <span>Pick a range of distances <small>(any run from the shortest to the longest)</small></span></label>
+      <div id="rangeBox" hidden>
+        <label for="kmLo" class="lab sm">Shortest <output id="kmLoOut">5 km</output></label>
+        <input id="kmLo" type="range" min="2" max="15" step="0.5" value="5">
+        <label for="kmHi" class="lab sm">Longest <output id="kmHiOut">8 km</output></label>
+        <input id="kmHi" type="range" min="2" max="15" step="0.5" value="8">
+        <div class="scale"><span>2</span><span>5</span><span>10</span><span>15 km</span></div>
+      </div>
       <label class="check"><input type="checkbox" id="stiles"> <span>Avoid stiles and steps <small>(easier with a buggy or dog)</small></span></label>
       <label class="check"><input type="checkbox" id="quiet"> <span>Keep off main roads where possible</span></label>
       <label for="start" class="lab sm">Start and finish</label>
@@ -254,6 +263,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
